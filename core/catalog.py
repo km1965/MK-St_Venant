@@ -109,40 +109,45 @@ STANDARD_DRAIN_DIAMETERS_MM: List[int] = [
 ]
 
 # Matériaux usuels et modules d'élasticité (Pa)
+# Ks de Manning-Strickler (m^(1/3)/s) :
+#   conduite neuve / lisse  : 90 à 115
+#   conduite en service     : 75 à 85 (légère rugosité ou dépôts)
+# La rugosité équivalente renseignée dans WaterGems (Darcy-Weisbach e)
+# n'est pas réutilisée directement : elle est représentée par le Ks.
 PIPE_MATERIALS: Dict[str, Dict[str, float]] = {
     "PRV (Polyester Renforcé Verre)": {
         "E_Pa": 20.0e9,
-        "Ks": 104.0,
+        "Ks": 104.0,  # neuf / lisse
         "default_thickness_ratio": 0.0175,  # e = 35mm pour DN2000
         "default_roughness_m": 0.00003
     },
     "PVC (Polychlorure de Vinyle)": {
         "E_Pa": 3.0e9,
-        "Ks": 100.0,
+        "Ks": 100.0,  # neuf / lisse
         "default_thickness_ratio": 0.030,
         "default_roughness_m": 0.00001
     },
     "Fonte ductile": {
         "E_Pa": 170.0e9,
-        "Ks": 100.0,
+        "Ks": 100.0,  # neuf / lisse
         "default_thickness_ratio": 0.010,
         "default_roughness_m": 0.0001
     },
     "Acier": {
         "E_Pa": 210.0e9,
-        "Ks": 95.0,
+        "Ks": 95.0,   # neuf / lisse
         "default_thickness_ratio": 0.008,
         "default_roughness_m": 0.00005
     },
     "PEHD (Polyéthylène Haute Densité)": {
         "E_Pa": 1.0e9,
-        "Ks": 110.0,
+        "Ks": 110.0,  # neuf / lisse
         "default_thickness_ratio": 0.05,
         "default_roughness_m": 0.00002
     },
     "Béton armé": {
         "E_Pa": 30.0e9,
-        "Ks": 80.0,
+        "Ks": 80.0,   # en service / dépôts (cas AC existant)
         "default_thickness_ratio": 0.08,
         "default_roughness_m": 0.0005
     }

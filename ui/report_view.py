@@ -12,6 +12,8 @@ from typing import Callable
 
 from core.project_data import HydraulicProject
 from core.excel_manager import export_project_to_xlsx, import_project_from_xlsx, create_blank_import_template
+from core.regime_permanent_bridge import import_regime_permanent_xlsx, import_summary
+from core.watergems_bridge import import_watergems_xlsx, watergems_summary
 from core.word_report_generator import generate_word_report
 from core.chart_generator import (
     plot_longitudinal_profile,
@@ -92,6 +94,28 @@ class ReportView(ctk.CTkFrame):
             command=self._import_excel
         )
         btn_import_excel.pack(fill="x", padx=20, pady=8)
+
+        btn_import_regime = ctk.CTkButton(
+            left,
+            text="🔗 Importer résultats Régime Permanent (.xlsx)",
+            fg_color="#00A884",
+            hover_color="#008D70",
+            font=ctk.CTkFont(size=12, weight="bold"),
+            height=40,
+            command=self._import_regime_permanent
+        )
+        btn_import_regime.pack(fill="x", padx=20, pady=8)
+
+        btn_import_watergems = ctk.CTkButton(
+            left,
+            text="🌐 Importer résultats WaterGems (.xlsx, branches multiples)",
+            fg_color="#6C5CE7",
+            hover_color="#5946C4",
+            font=ctk.CTkFont(size=12, weight="bold"),
+            height=40,
+            command=self._import_watergems
+        )
+        btn_import_watergems.pack(fill="x", padx=20, pady=8)
 
         btn_template = ctk.CTkButton(
             left,
@@ -218,31 +242,7 @@ class ReportView(ctk.CTkFrame):
             return
         try:
             new_proj = import_project_from_xlsx(fpath)
-            # Mettre à jour le projet existant
-            self.project.name = new_proj.name
-            self.project.description = new_proj.description
-            self.project.identity = new_proj.identity
-            self.project.dn_main_conduite_m = new_proj.dn_main_conduite_m
-            self.project.pipe_material = new_proj.pipe_material
-            self.project.pipe_thickness_m = new_proj.pipe_thickness_m
-            self.project.ks_strickler = new_proj.ks_strickler
-            self.project.v_filling_ms = new_proj.v_filling_ms
-            self.project.delta_p_admiss_mce = new_proj.delta_p_admiss_mce
-            self.project.q_nominal_water_m3s = new_proj.q_nominal_water_m3s
-            self.project.target_drain_time_hours = new_proj.target_drain_time_hours
-            self.project.drain_discharge_k = new_proj.drain_discharge_k
-            self.project.air_catalog_config = new_proj.air_catalog_config
-            self.project.air_valves = new_proj.air_valves
-            self.project.drains = new_proj.drains
-            self.project.calculate_all()
-
-            # Import remplace le projet courant (fichier projet source non associé)
-            if hasattr(app, "current_project_path"):
-                app.current_project_path = None
-
-            self.refresh()
-            self.on_project_updated()
-
+            self._apply_imported_project(new_proj)
             messagebox.showinfo(
                 "Import Réussi",
                 f"Le fichier a été importé avec succès !\n"
@@ -252,6 +252,87 @@ class ReportView(ctk.CTkFrame):
             )
         except Exception as e:
             messagebox.showerror("Erreur d'importation", f"Impossible d'importer le fichier Excel :\n{e}")
+
+    def _apply_imported_project(self, new_proj: HydraulicProject):
+        """Remplace les données du projet courant en conservant l'instance partagée."""
+        for attribute in (
+            "name", "description", "identity", "dn_main_conduite_m", "pipe_material",
+            "pipe_thickness_m", "ks_strickler", "v_filling_ms", "delta_p_admiss_mce",
+            "q_nominal_water_m3s", "target_drain_time_hours", "drain_discharge_k",
+            "air_catalog_config", "air_valves", "drains",
+        ):
+            setattr(self.project, attribute, getattr(new_proj, attribute))
+        self.project.calculate_all()
+
+        app = self.winfo_toplevel()
+        if hasattr(app, "current_project_path"):
+            app.current_project_path = None
+        if hasattr(app, "_reset_single_branch"):
+            app._reset_single_branch(new_proj)
+        self.refresh()
+        self.on_project_updated()
+
+    def _import_regime_permanent(self):
+        """Importe un classeur généré par MK-REGIME_PERMANENT_V1 et recalcule les débits."""
+        app = self.winfo_toplevel()
+        if hasattr(app, "_confirm_discard_or_save") and not app._confirm_discard_or_save():
+            return
+
+        fpath = filedialog.askopenfilename(
+            title="Importer un classeur HydraRegime (régime permanent)",
+            filetypes=[("Fichiers Excel", "*.xlsx;*.xlsm"), ("Tous les fichiers", "*.*")]
+        )
+        if not fpath:
+            return
+        try:
+            new_proj = import_regime_permanent_xlsx(fpath)
+            self._apply_imported_project(new_proj)
+            messagebox.showinfo(
+                "Import Régime Permanent Réussi",
+                "Les résultats hydrauliques ont été convertis en points hauts/bas "
+                "et les débits équivalents ont été recalculés.\n\n"
+                f"{import_summary(self.project)}\n\n"
+                "Pensez à enregistrer le projet (Fichier > Enregistrer) pour conserver ces données."
+            )
+        except Exception as e:
+            messagebox.showerror(
+                "Erreur d'importation",
+                f"Impossible d'importer le classeur Régime Permanent :\n{e}"
+            )
+
+    def _import_watergems(self):
+        """Importe un classeur WaterGems et charge toutes les branches détectées."""
+        app = self.winfo_toplevel()
+        if hasattr(app, "_confirm_discard_or_save") and not app._confirm_discard_or_save():
+            return
+
+        fpath = filedialog.askopenfilename(
+            title="Importer un classeur WaterGems (réseau multi-branches)",
+            filetypes=[("Fichiers Excel", "*.xlsx;*.xlsm"), ("Tous les fichiers", "*.*")]
+        )
+        if not fpath:
+            return
+        try:
+            projects = import_watergems_xlsx(fpath)
+            if hasattr(app, "_load_branch_projects"):
+                app._load_branch_projects(projects)
+                app._select_view("reports")
+                app._on_project_updated(is_dirty=True)
+            else:
+                self._apply_imported_project(projects[0])
+
+            messagebox.showinfo(
+                "Import WaterGems Réussi",
+                f"{len(projects)} branche(s) détectée(s).\n\n"
+                f"{watergems_summary(projects)}\n\n"
+                "Utilisez le sélecteur « Branche active » dans la barre latérale "
+                "pour passer d'une branche à l'autre, puis exportez chaque rapport."
+            )
+        except Exception as e:
+            messagebox.showerror(
+                "Erreur d'importation",
+                f"Impossible d'importer le classeur WaterGems :\n{e}"
+            )
 
     def _generate_template(self):
         fpath = filedialog.asksaveasfilename(

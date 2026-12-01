@@ -273,6 +273,7 @@ def export_project_to_xlsx(project: HydraulicProject, filepath: str):
         "PM Amont", "Cote Amont (m)", "L Amont (m)", "H Amont (m)",
         "PM Aval", "Cote Aval (m)", "L Aval (m)", "H Aval (m)",
         "L Totale (m)", "Hauteur Moy hmoy (m)", "Volume Eau (m3)",
+        "Q Moyen Vidange (m3/s)",
         f"d Théorique Exact t={target_label} (mm)", "DN Recommandé (mm)",
         "DN Retenu Projet (mm)", "Temps Réel Vidange", f"Statut Temps Cible ({target_label})", "Observations d'Exploitation"
     ]
@@ -290,7 +291,7 @@ def export_project_to_xlsx(project: HydraulicProject, filepath: str):
             d.id, d.pm, d.z_terrain, d.dn_conduite_m,
             d.pm_amont if d.pm_amont is not None else "-", d.z_amont if d.z_amont is not None else "-", d.l_amont_m, d.h_amont_m,
             d.pm_aval if d.pm_aval is not None else "-", d.z_aval if d.z_aval is not None else "-", d.l_aval_m, d.h_aval_m,
-            d.l_total_m, d.h_moy_m, d.volume_water_m3,
+            d.l_total_m, d.h_moy_m, d.volume_water_m3, d.q_moyen_m3s,
             d.d_exact_mm, d.dn_recommended_mm,
             d.dn_retained_mm, d.t_real_str,
             f"CONFORME (<= {target_label})" if d.is_compliant else f"NON CONFORME (> {target_label})",
@@ -302,13 +303,13 @@ def export_project_to_xlsx(project: HydraulicProject, filepath: str):
             cell.border = BORDER_THIN
             if r_idx % 2 == 1:
                 cell.fill = FILL_ZEBRA
-            if c_idx in [2, 3, 4, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18]:
+            if c_idx in [2, 3, 4, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19]:
                 cell.alignment = Alignment(horizontal="right")
-            elif c_idx in [1, 19, 20]:
+            elif c_idx in [1, 20, 21]:
                 cell.alignment = Alignment(horizontal="center")
 
             # Coloriage conformité
-            if c_idx == 20:
+            if c_idx == 21:
                 if d.is_compliant:
                     cell.fill = FILL_SUCCESS
                     cell.font = FONT_SUCCESS

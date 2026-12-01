@@ -158,7 +158,7 @@ def generate_word_report(
 
     p_meta = doc.add_paragraph()
     p_meta.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    run_meta = p_meta.add_run(f"Document conforme aux lois d'écoulement compressible (Saint-Venant), d'Allievi et de Strickler-Bernoulli\nApplication MK-St_Venant v1.2.0")
+    run_meta = p_meta.add_run(f"Document conforme aux lois d'écoulement compressible (Saint-Venant), d'Allievi et de Strickler-Bernoulli\nApplication MK-St_Venant v1.2.1")
     run_meta.font.name = "Segoe UI"
     run_meta.font.size = Pt(9.5)
     run_meta.font.italic = True
@@ -384,12 +384,13 @@ def generate_word_report(
         f"le DN retenu et le temps réel de vidange correspondant :"
     ).style.font.name = "Segoe UI"
 
-    tbl_drains = doc.add_table(rows=len(project.drains) + 1, cols=7)
+    tbl_drains = doc.add_table(rows=len(project.drains) + 1, cols=8)
     tbl_drains.alignment = WD_TABLE_ALIGNMENT.CENTER
     tbl_drains.autofit = False
 
     drains_headers = [
         "PM (m)", "DN Conduite (m)", "L Totale (m)", "hmoy (m)",
+        "Q moyen (m³/s)",
         f"d exact t={project.target_drain_time_hours:g}h (mm)",
         "DN Recommandé (mm)", "Temps avec DN retenu"
     ]
@@ -409,7 +410,8 @@ def generate_word_report(
         row = tbl_drains.rows[r_idx]
         vals = [
             f"{d.pm:,.2f}", f"{d.dn_conduite_m:.1f}", f"{d.l_total_m:,.2f}",
-            f"{d.h_moy_m:.2f}", f"{d.d_exact_mm:.1f}", f"DN {d.dn_recommended_mm}",
+            f"{d.h_moy_m:.2f}", f"{d.q_moyen_m3s:.4f}", f"{d.d_exact_mm:.1f}",
+            f"DN {d.dn_recommended_mm}",
             f"{d.t_real_str} ({'Conforme' if d.is_compliant else f'Alerte > {project.target_drain_time_hours:g}h'})"
         ]
         for c_idx, val in enumerate(vals):

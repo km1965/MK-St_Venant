@@ -2,6 +2,26 @@
 
 Toutes les versions notables de l'application sont documentées ici.
 
+## v1.2.1 — 2026-12-01
+
+### Pont Régime Permanent → MK-St_Venant
+- Nouveau module `core/regime_permanent_bridge.py` : import direct d'un `Note_Calcul_Hydraulique.xlsx` généré par `MK-REGIME_PERMANENT_V1` (formats 18 et 16 colonnes), lecture par en-têtes exacts sans dépendre des formules Excel non calculées.
+- Détection des `VENTOUSE` / `VIDANGE` depuis la colonne « Singularité », avec repli sur les extrema locaux de la cote GII ; conversions DN mm → m, débit l/s → m³/s et matériau → Ks.
+- Nouveau bouton « Importer résultats Régime Permanent (.xlsx) » et nouvelle entrée dans le menu Fichier ; identité projet (marché, lot, tronçon, MO, entreprise) reprise dans le projet importé.
+- Les débits d'air et le débit moyen de vidange équivalent sont recalculés par le moteur MK‑St_Venant ; nouveau champ `DrainPoint.q_moyen_m3s` affiché dans la vue Vidanges, l'export XLSX et le rapport Word.
+
+### Import WaterGems multi-branches
+- Nouveau module `core/watergems_bridge.py` : lecture des classeurs de résultats WaterGems, reconstruction du graphe conduites/nœuds, détection de la bifurcation réseau (en excluant les têtes de pompage `PMP-1`, `PMP-2`), conversions DN/DI, débit et matériau → Ks.
+- Reconstruction des abscisses et des cotes depuis les nœuds, avec prise en compte des conduites de longueur nulle (traversées) pour préserver la continuité du réseau.
+- Détection des points hauts/bas par extrema locaux (précision 0,10 m) ; chaque branche est convertie en `HydraulicProject` indépendant et recalculée.
+- Nouveaux bouton « Importer résultats WaterGems » et entrée dans le menu Fichier ; sélecteur « Branche active » dans la barre latérale pour basculer entre branches sans perdre les modifications.
+- Ks alignés sur l'état de service : 90–115 m^(1/3)/s pour une conduite neuve/lisse (PVC projeté : 100, acier : 95) et 75–85 m^(1/3)/s pour une conduite en service (AC existant : 80), conformément à la formule de Manning-Strickler avec `Rh = D/4`.
+- Validation sur `RP_DN exist 226,67.xlsx` : branche PVC projetée (41,33 l/s, DI 176,20 mm, 7 467 m) et branche AC existante (68,67 l/s, DI 226,67 mm, 7 410 m), aller-retour XLSX et rapport DOCX OK. Les courts raccords acier de pompage sont exclus des linéaires.
+
+### Livrable
+- Exécutable Windows PyInstaller régénéré en v1.2.1 (`Mk_Stvenant_Allievi_Strickler-Bernoulli.exe`).
+- Documentation des prérequis de production des classeurs sources : application **HydraRegime / Régime Permanent V01** pour l'import HydraRegime et **WaterGems** pour l'import multi-branches.
+
 ## v1.2.0 — 2026-11-26
 
 ### Catalogue des organes d'air

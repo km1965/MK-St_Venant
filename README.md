@@ -1,6 +1,6 @@
 # MK-St_Venant — Automatisation & Vérifications Hydrauliques des Ventouses et Vidanges
 
-> **Version courante : 1.2.0** — voir [CHANGELOG.md](CHANGELOG.md).
+> **Version courante : 1.2.1** — voir [CHANGELOG.md](CHANGELOG.md).
 
 Application Python 3.10 – 3.14 avec interface graphique moderne **CustomTkinter** dédiée au dimensionnement, à la vérification et à l'audit hydraulique des organes de sécurité (points hauts et points bas) pour les adductions d'eau (BR3_LOT 8 et tout projet d'adduction sous pression).
 
@@ -40,7 +40,24 @@ L'application intègre les **formules physiques exactes corrigées**, rectifiant
 
 ### 5. 📥 Imports & 📤 Exports Professionnels
 - **Import XLSX** : Lecture automatique de fichiers Excel avec détection intelligente des colonnes.
+- **Import Régime Permanent (HydraRegime)** : Bouton dédié et entrée « Fichier » pour lire directement un `Note_Calcul_Hydraulique.xlsx` généré par `MK-REGIME_PERMANENT_V1` (formats 18 et 16 colonnes). Les points `VENTOUSE`/`VIDANGE` sont convertis en géométrie, puis les débits d'air et les débits moyens de vidange équivalents sont recalculés par le moteur MK‑St_Venant.
+- **Import WaterGems (branches multiples)** : Bouton dédié et entrée « Fichier » pour lire un classeur de résultats WaterGems (`Canalisations`/`Points` ou `Feuil1`). Le graphe est reconstruit, la bifurcation est détectée (hors têtes de pompage), puis chaque branche devient un projet calculable. Le sélecteur « Branche active » de la barre latérale permet d'analyser et d'exporter chaque branche séparément. Les Ks suivent l'état de la conduite : 90–115 pour le neuf/lisse, 75–85 pour l'existant avec dépôts.
 - **Export XLSX** : Classeur Excel de calculs complet à 5 feuilles stylisées (Synthèse, Données Projet, Ventouses, Vidanges, Catalogue MCP inclus).
+
+#### Prérequis pour produire les classeurs à importer
+
+Ces logiciels ne sont pas nécessaires pour **utiliser** MK‑St_Venant une fois les `.xlsx` obtenus, mais ils sont nécessaires pour **générer les fichiers sources** :
+
+| Import disponible | Logiciel à utiliser pour produire le `.xlsx` | Fichier attendu |
+|---|---|---|
+| Régime Permanent | Application **HydraRegime / Régime Permanent V01** (`MK-REGIME_PERMANENT_V1`) | `Note_Calcul_Hydraulique.xlsx` (formats 18 ou 16 colonnes), feuille maîtresse `Calculs Hydrauliques` |
+| Réseau multi-branches | **WaterGems** (export tableau des conduites et des nœuds) | Classeur avec `Canalisations`/`Points` ou `Feuil1`, colonnes `Length (m)`, `Diameter (mm)`, `Flow (L/s)`, `Elevation (m)` |
+
+Points importants :
+
+- MK‑St_Venant ne lit **pas** directement les projets natifs `.hyrproj` et ne modifie pas HydraRegime : l'échange se fait uniquement par export `.xlsx`.
+- Le débit du classeur est repris tel quel. Pour un réseau en parallèle, importer chaque branche avec son propre débit (ex. branche projetée PVC à 41,33 l/s et branche existante AC à 68,67 l/s), puis utiliser le sélecteur « Branche active ». Ne pas remplacer ces débits par le débit total (110 l/s) sur une seule branche.
+- La rugosité WaterGems `Darcy-Weisbach e (mm)` est traduite en Ks de Manning‑Strickler : conduite neuve/lisse 90–115, conduite en service avec dépôts 75–85. Le Ks peut être ajusté manuellement dans le tableau de bord si nécessaire.
 - **Export DOCX** : Rapport officiel d'ingénierie et d'expertise complet (identité du projet, préambule, introduction, justifications théoriques, tableaux recalculés, figures graphiques insérées en haute résolution).
 - **Export Graphiques HD** : Pack d'images PNG 300 DPI ou PDF prêt pour impression.
 - **Gabarit Vierge** : Génération en un clic d'un template Excel type `Template_Import_Hydraulique.xlsx`.
@@ -74,6 +91,8 @@ MK-St_Venant/
 │   ├── project_data.py                        # Modèles de données (dont ProjectIdentity), calculs, sauvegarde/ouverture projet (.mkst.json)
 │   ├── sample_data.py                         # Jeu de données de référence issu de l'audit BR3_LOT 8
 │   ├── excel_manager.py                       # Import et export XLSX stylisés (openpyxl)
+│   ├── regime_permanent_bridge.py             # Pont XLSX HydraRegime → HydraulicProject (débits équivalents)
+│   ├── watergems_bridge.py                    # Pont XLSX WaterGems → projets par branche (réseaux multiples)
 │   ├── chart_generator.py                     # Profil en long et graphiques (matplotlib)
 │   └── word_report_generator.py               # Rapport technique complet (.docx)
 ├── ui/                                        # Interface graphique CustomTkinter
@@ -125,8 +144,9 @@ Un exécutable autonome (mode *one-folder*) est fourni via PyInstaller, avec l'i
 python -m PyInstaller --noconfirm --clean Mk_Stvenant_Allievi_Strickler-Bernoulli.spec
 ```
 - **Résultat** : dossier `dist\Mk_Stvenant_Allievi_Strickler-Bernoulli\` contenant l'exécutable et ses dépendances.
+- **Version v1.2.1** : l'archive distribuée est `Mk_Stvenant_Allievi_Strickler-Bernoulli_v1.2.1-win64.zip` et le numéro de version est visible dans l'onglet « À propos & Aide ».
 
-> Les dossiers `build/` et `dist/` sont exclus par `.gitignore`. Pour partager l'application sur GitHub, publiez le code source et, si besoin, joignez le dossier `dist\...` compressé (ZIP) dans une Release GitHub.
+> Les dossiers `build/` et `dist/` sont exclus par `.gitignore`. Pour partager l'application sur GitHub, publiez le code source et, si besoin, joignez l'archive ZIP ci-dessus dans une Release GitHub.
 
 ---
 

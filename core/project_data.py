@@ -178,6 +178,7 @@ class DrainPoint:
     h_aval_m: float = 0.0
     h_moy_m: float = 0.0
     volume_water_m3: float = 0.0
+    q_moyen_m3s: float = 0.0          # Débit moyen équivalent de vidange (m3/s)
     d_exact_mm: float = 0.0
     dn_recommended_mm: int = 400
     dn_retained_mm: int = 400
@@ -221,6 +222,9 @@ class DrainPoint:
         self.t_real_hours = round(target_time_hours * ((self.d_exact_mm / float(self.dn_retained_mm)) ** 2), 2)
         from core.hydraulic_models import format_hours_minutes
         self.t_real_str = format_hours_minutes(self.t_real_hours)
+        self.q_moyen_m3s = round(
+            self.volume_water_m3 / (self.t_real_hours * 3600.0), 4
+        ) if self.t_real_hours > 0 else 0.0
         self.is_compliant = self.t_real_hours <= target_time_hours + 0.05
 
         if self.is_compliant:

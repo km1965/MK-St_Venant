@@ -4,6 +4,7 @@ Gère la barre latérale de navigation, le menu, l'état global du projet,
 la persistance (sauvegarde/ouverture) et les thèmes d'affichage.
 """
 
+import copy
 import os
 import tkinter as tk
 from tkinter import filedialog, messagebox
@@ -13,6 +14,8 @@ import customtkinter as ctk
 from core.project_data import HydraulicProject
 from core.sample_data import load_br3_lot8_project
 from core.excel_manager import import_project_from_xlsx
+from core.regime_permanent_bridge import import_regime_permanent_xlsx, import_summary
+from core.watergems_bridge import import_watergems_xlsx, watergems_summary
 
 from ui.dashboard_view import DashboardView
 from ui.air_valves_view import AirValvesView
@@ -30,6 +33,14 @@ PROJECT_FILETYPES = [
     ("Fichier JSON", "*.json"),
     ("Tous les fichiers", "*.*"),
 ]
+
+# Champs copiés lors d’un import ou d’un changement de branche.
+PROJECT_ATTRIBUTES = (
+    "name", "description", "identity", "dn_main_conduite_m", "pipe_material",
+    "pipe_thickness_m", "ks_strickler", "v_filling_ms", "delta_p_admiss_mce",
+    "q_nominal_water_m3s", "target_drain_time_hours", "drain_discharge_k",
+    "air_catalog_config", "air_valves", "drains",
+)
 
 
 class MainApplication(ctk.CTk):
@@ -50,6 +61,12 @@ class MainApplication(ctk.CTk):
 
         # Initialisation avec les données vérifiées du Lot 8 (non enregistré)
         self.project: HydraulicProject = load_br3_lot8_project()
+
+        # Projets importés depuis un réseau multi-branches (WaterGems).
+        # Le sélecteur permet de passer d'une branche à l'autre sans perdre
+        # les modifications éventuelles apportées à la branche courante.
+        self.branch_projects: list[HydraulicProject] = []
+        self.active_branch_index: int = 0
 
         # Layout principal (Barre latérale à gauche, Contenu dynamique à droite)
         self.grid_columnconfigure(1, weight=1)
@@ -78,6 +95,14 @@ class MainApplication(ctk.CTk):
         file_menu.add_command(label="Enregistrer sous...", command=self._save_project_as, accelerator="Ctrl+Shift+S")
         file_menu.add_separator()
         file_menu.add_command(label="Importer depuis Excel...", command=self._import_excel_from_menu, accelerator="Ctrl+I")
+        file_menu.add_command(
+            label="Importer résultats Régime Permanent (.xlsx)...",
+            command=self._import_regime_permanent_from_menu,
+        )
+        file_menu.add_command(
+            label="Importer résultats WaterGems — branches multiples (.xlsx)...",
+            command=self._import_watergems_from_menu,
+        )
         file_menu.add_separator()
         file_menu.add_command(label="Quitter", command=self._on_close, accelerator="Ctrl+Q")
         menubar.add_cascade(label="Fichier", menu=file_menu)
@@ -118,7 +143,7 @@ class MainApplication(ctk.CTk):
     def _build_sidebar(self):
         self.sidebar_frame = ctk.CTkFrame(self, width=240, corner_radius=0)
         self.sidebar_frame.grid(row=0, column=0, sticky="nsew")
-        self.sidebar_frame.grid_rowconfigure(11, weight=1)
+        self.sidebar_frame.grid_rowconfigure(12, weight=1)
 
         # Logo / Titre
         app_title = ctk.CTkLabel(
@@ -135,21 +160,40 @@ class MainApplication(ctk.CTk):
             font=ctk.CTkFont(size=11),
             text_color=("gray60", "gray50"),
         )
-        app_sub.grid(row=1, column=0, padx=20, pady=(0, 20), sticky="w")
+        app_sub.grid(row=1, column=0, padx=20, pady=(0, 14), sticky="w")
+
+        # Sélecteur de branche (rempli lors d'un import WaterGems multi-branches)
+        branch_box = ctk.CTkFrame(self.sidebar_frame, fg_color=("gray95", "#1E272E"), corner_radius=8)
+        branch_box.grid(row=2, column=0, padx=12, pady=(0, 8), sticky="ew")
+        ctk.CTkLabel(
+            branch_box,
+            text="Branche active :",
+            font=ctk.CTkFont(size=10),
+            text_color=("gray40", "gray70"),
+        ).pack(anchor="w", padx=10, pady=(6, 0))
+        self.branch_combo = ctk.CTkOptionMenu(
+            branch_box,
+            values=["Projet courant"],
+            command=self._on_branch_selected,
+            height=26,
+            font=ctk.CTkFont(size=10),
+        )
+        self.branch_combo.set("Projet courant")
+        self.branch_combo.pack(fill="x", padx=8, pady=(2, 8))
 
         # Boutons de navigation
         self.nav_buttons = {}
 
         nav_items = [
-            ("dashboard", "📊 Tableau de Bord", 2),
-            ("air_valves", "🌬️ Points Hauts (Ventouses)", 3),
-            ("drains", "💧 Points Bas (Vidanges)", 4),
-            ("simulator", "⚡ Simulateur Unitaire", 5),
-            ("profile", "📈 Profil & Graphiques", 6),
-            ("project_info", "📋 Données du Projet", 7),
-            ("catalog", "📚 Catalogue Équipements", 8),
-            ("reports", "📥 Imports / 📤 Exports", 9),
-            ("about", "ℹ️ À propos & Aide", 10),
+            ("dashboard", "📊 Tableau de Bord", 3),
+            ("air_valves", "🌬️ Points Hauts (Ventouses)", 4),
+            ("drains", "💧 Points Bas (Vidanges)", 5),
+            ("simulator", "⚡ Simulateur Unitaire", 6),
+            ("profile", "📈 Profil & Graphiques", 7),
+            ("project_info", "📋 Données du Projet", 8),
+            ("catalog", "📚 Catalogue Équipements", 9),
+            ("reports", "📥 Imports / 📤 Exports", 10),
+            ("about", "ℹ️ À propos & Aide", 11),
         ]
 
         for key, text, r in nav_items:
@@ -170,7 +214,7 @@ class MainApplication(ctk.CTk):
 
         # Bas de sidebar
         bottom_frame = ctk.CTkFrame(self.sidebar_frame, fg_color="transparent")
-        bottom_frame.grid(row=11, column=0, padx=15, pady=(10, 20), sticky="ew")
+        bottom_frame.grid(row=12, column=0, padx=15, pady=(10, 20), sticky="ew")
 
         btn_save = ctk.CTkButton(
             bottom_frame,
@@ -260,24 +304,65 @@ class MainApplication(ctk.CTk):
                 except Exception:
                     pass
 
+    @staticmethod
+    def _copy_project_data(source: HydraulicProject, target: HydraulicProject):
+        """Copie les données d'un projet dans une autre instance, puis recalcule."""
+        for attribute in PROJECT_ATTRIBUTES:
+            value = getattr(source, attribute, None)
+            if attribute in ("identity", "air_valves", "drains"):
+                value = copy.deepcopy(value)
+            setattr(target, attribute, value)
+        target.calculate_all()
+
     def _replace_project(self, new_project: HydraulicProject):
         """Remplace les données du projet courant en conservant l'instance référencée par les vues."""
-        self.project.name = new_project.name
-        self.project.description = new_project.description
-        self.project.identity = new_project.identity
-        self.project.dn_main_conduite_m = new_project.dn_main_conduite_m
-        self.project.pipe_material = new_project.pipe_material
-        self.project.pipe_thickness_m = new_project.pipe_thickness_m
-        self.project.ks_strickler = new_project.ks_strickler
-        self.project.v_filling_ms = new_project.v_filling_ms
-        self.project.delta_p_admiss_mce = new_project.delta_p_admiss_mce
-        self.project.q_nominal_water_m3s = new_project.q_nominal_water_m3s
-        self.project.target_drain_time_hours = new_project.target_drain_time_hours
-        self.project.drain_discharge_k = new_project.drain_discharge_k
-        self.project.air_catalog_config = new_project.air_catalog_config
-        self.project.air_valves = new_project.air_valves
-        self.project.drains = new_project.drains
-        self.project.calculate_all()
+        self._copy_project_data(new_project, self.project)
+
+    def _sync_branch_selector(self):
+        labels = [project.name for project in self.branch_projects] or ["Projet courant"]
+        if hasattr(self, "branch_combo"):
+            self.branch_combo.configure(values=labels)
+            self.branch_combo.set(labels[self.active_branch_index])
+
+    def _reset_single_branch(self, project: HydraulicProject):
+        """Réinitialise le sélecteur après un import ou une ouverture mono-projet."""
+        self.branch_projects = [copy.deepcopy(project)]
+        self.active_branch_index = 0
+        self._sync_branch_selector()
+
+    def _load_branch_projects(self, projects: list[HydraulicProject]):
+        """Charge un réseau multi-branches et active la première branche."""
+        if not projects:
+            raise ValueError("Aucune branche n'a été importée.")
+        self.branch_projects = [copy.deepcopy(project) for project in projects]
+        self.active_branch_index = 0
+        self._sync_branch_selector()
+        self._replace_project(self.branch_projects[0])
+        self.current_project_path = None
+
+    def _capture_current_branch(self):
+        """Enregistre les éventuelles modifications de la branche affichée."""
+        if self.branch_projects:
+            self._copy_project_data(self.project, self.branch_projects[self.active_branch_index])
+
+    def _on_branch_selected(self, label: str):
+        """Bascule d'une branche WaterGems à une autre sans perdre les éditions."""
+        if not self.branch_projects:
+            return
+        matches = [
+            index for index, project in enumerate(self.branch_projects)
+            if project.name == label
+        ]
+        if not matches:
+            return
+        index = matches[0]
+        if index == self.active_branch_index:
+            return
+        self._capture_current_branch()
+        self.active_branch_index = index
+        self._copy_project_data(self.branch_projects[index], self.project)
+        self.current_project_path = None
+        self._on_project_updated(is_dirty=True)
 
     # ---------- Navigation ----------
 
@@ -323,6 +408,7 @@ class MainApplication(ctk.CTk):
         new_proj.air_valves = []
         new_proj.drains = []
         self._replace_project(new_proj)
+        self._reset_single_branch(new_proj)
         self.current_project_path = None
         self._select_view("dashboard")
         self._on_project_updated(is_dirty=False)
@@ -339,6 +425,7 @@ class MainApplication(ctk.CTk):
         try:
             loaded = HydraulicProject.load_from_file(fpath)
             self._replace_project(loaded)
+            self._reset_single_branch(loaded)
             self.current_project_path = fpath
             self._select_view("dashboard")
             self._on_project_updated(is_dirty=False)
@@ -390,6 +477,7 @@ class MainApplication(ctk.CTk):
         try:
             new_proj = import_project_from_xlsx(fpath)
             self._replace_project(new_proj)
+            self._reset_single_branch(new_proj)
             self.current_project_path = None
             self._select_view("reports")
             self._on_project_updated(is_dirty=True)
@@ -402,6 +490,64 @@ class MainApplication(ctk.CTk):
             )
         except Exception as e:
             messagebox.showerror("Erreur d'importation", f"Impossible d'importer le fichier Excel :\n{e}")
+
+    def _import_regime_permanent_from_menu(self):
+        """Importe les résultats XLSX d'HydraRegime Pro (régime permanent)."""
+        if not self._confirm_discard_or_save():
+            return
+        fpath = filedialog.askopenfilename(
+            title="Importer un classeur HydraRegime (régime permanent)",
+            filetypes=[("Fichiers Excel", "*.xlsx;*.xlsm"), ("Tous les fichiers", "*.*")],
+        )
+        if not fpath:
+            return
+        try:
+            new_proj = import_regime_permanent_xlsx(fpath)
+            self._replace_project(new_proj)
+            self._reset_single_branch(new_proj)
+            self.current_project_path = None
+            self._select_view("reports")
+            self._on_project_updated(is_dirty=True)
+            messagebox.showinfo(
+                "Import Régime Permanent réussi",
+                "Les résultats hydrauliques ont été convertis en points hauts/bas "
+                "et les débits équivalents ont été recalculés.\n\n"
+                f"{import_summary(self.project)}\n\n"
+                "Pensez à enregistrer le projet (Fichier > Enregistrer).",
+            )
+        except Exception as e:
+            messagebox.showerror(
+                "Erreur d'importation",
+                f"Impossible d'importer le classeur Régime Permanent :\n{e}",
+            )
+
+    def _import_watergems_from_menu(self):
+        """Importe un tableau de résultats WaterGems contenant plusieurs branches."""
+        if not self._confirm_discard_or_save():
+            return
+        fpath = filedialog.askopenfilename(
+            title="Importer un classeur WaterGems (réseau multi-branches)",
+            filetypes=[("Fichiers Excel", "*.xlsx;*.xlsm"), ("Tous les fichiers", "*.*")],
+        )
+        if not fpath:
+            return
+        try:
+            projects = import_watergems_xlsx(fpath)
+            self._load_branch_projects(projects)
+            self._select_view("reports")
+            self._on_project_updated(is_dirty=True)
+            messagebox.showinfo(
+                "Import WaterGems réussi",
+                f"{len(projects)} branche(s) détectée(s). Utilisez le sélecteur "
+                "« Branche active » dans la barre latérale pour analyser chaque branche.\n\n"
+                f"{watergems_summary(self.branch_projects)}\n\n"
+                "Pensez à enregistrer chaque branche séparément si vous voulez la conserver.",
+            )
+        except Exception as e:
+            messagebox.showerror(
+                "Erreur d'importation",
+                f"Impossible d'importer le classeur WaterGems :\n{e}",
+            )
 
     # ---------- Actions diverses ----------
 
@@ -416,6 +562,7 @@ class MainApplication(ctk.CTk):
             return
         reloaded = load_br3_lot8_project()
         self._replace_project(reloaded)
+        self._reset_single_branch(reloaded)
         self.current_project_path = None
         self._select_view("dashboard")
         self._on_project_updated(is_dirty=False)

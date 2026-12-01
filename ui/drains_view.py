@@ -96,7 +96,7 @@ class DrainsView(ctk.CTkFrame):
 
         columns = (
             "id", "pm", "z", "dn_pipe",
-            "l_tot", "h_moy", "vol_eau",
+            "l_tot", "h_moy", "vol_eau", "q_moy",
             "d_exact", "dn_rec",
             "dn_ret", "t_reel", "status", "comment"
         )
@@ -111,6 +111,7 @@ class DrainsView(ctk.CTkFrame):
             "l_tot": ("L totale (m)", 90, "e"),
             "h_moy": ("hmoy (m)", 75, "e"),
             "vol_eau": ("Vol. Eau (m³)", 95, "e"),
+            "q_moy": ("Q moyen (m³/s)", 105, "e"),
             "d_exact": ("d exact (mm)", 110, "e"),
             "dn_rec": ("DN Recommandé", 110, "center"),
             "dn_ret": ("DN Retenu Projet", 110, "center"),
@@ -204,6 +205,7 @@ class DrainsView(ctk.CTkFrame):
                 f"{d.l_total_m:,.2f}",
                 f"{d.h_moy_m:.2f}",
                 f"{d.volume_water_m3:,.1f}",
+                f"{d.q_moyen_m3s:.4f}",
                 f"{d.d_exact_mm:.1f}",
                 f"DN {d.dn_recommended_mm}",
                 f"DN {d.dn_retained_mm}",
