@@ -2,6 +2,17 @@
 
 Toutes les versions notables de l'application sont documentées ici.
 
+## v1.2.3 — 2026-12-02
+
+### Sécurisation des boutons d'import dédiés
+- Les boutons **Régime Permanent V01** et **WaterGems** vérifient désormais le format réel du classeur avant de lancer leur importateur.
+- Un classeur de géométrie seule (`export WG.xlsx`, `Tabulation.xlsx`) est refusé par les trois chemins d'import (générique, Régime Permanent, WaterGems) avec un message explicite : aucun projet n'est chargé et aucun débit par défaut n'est utilisé.
+- Un classeur WaterGems sélectionné dans le bouton Régime Permanent (ou inversement) est refusé avec indication du format détecté et du bouton à utiliser.
+- Ajout de `require_xlsx_kind()` dans `core/import_router.py` pour centraliser cette validation.
+
+### Livrable
+- Exécutable Windows PyInstaller régénéré en v1.2.3 (`Mk_Stvenant_Allievi_Strickler-Bernoulli.exe`, archive `Mk_Stvenant_Allievi_Strickler-Bernoulli_v1.2.3-win64.zip`).
+
 ## v1.2.2 — 2026-12-01
 
 ### Correction des imports

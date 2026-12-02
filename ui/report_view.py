@@ -12,7 +12,7 @@ from typing import Callable
 
 from core.project_data import HydraulicProject
 from core.excel_manager import export_project_to_xlsx, create_blank_import_template
-from core.import_router import detect_xlsx_kind, import_xlsx_auto
+from core.import_router import detect_xlsx_kind, import_xlsx_auto, require_xlsx_kind
 from core.regime_permanent_bridge import import_regime_permanent_xlsx, import_summary
 from core.watergems_bridge import import_watergems_xlsx, watergems_summary
 from core.word_report_generator import generate_word_report
@@ -306,6 +306,7 @@ class ReportView(ctk.CTkFrame):
         if not fpath:
             return
         try:
+            require_xlsx_kind(fpath, "regime_permanent")
             new_proj = import_regime_permanent_xlsx(fpath)
             self._apply_imported_project(new_proj)
             messagebox.showinfo(
@@ -334,6 +335,7 @@ class ReportView(ctk.CTkFrame):
         if not fpath:
             return
         try:
+            require_xlsx_kind(fpath, "watergems")
             projects = import_watergems_xlsx(fpath)
             if hasattr(app, "_load_branch_projects"):
                 app._load_branch_projects(projects)

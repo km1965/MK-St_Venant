@@ -1,6 +1,6 @@
 """Routage automatique des imports XLSX selon la nature réelle du classeur.
 
-Trois formats sont reconnus :
+Cinq formats sont reconnus :
 
 * ``mkst`` : classeur généré par MK-St_Venant (feuilles « Points Hauts - Ventouses »,
   « Points Bas - Vidanges », ...) ;
@@ -44,8 +44,47 @@ def _has_header(headers: List[str], aliases: tuple[str, ...]) -> bool:
     )
 
 
+KIND_LABELS = {
+    "mkst": "classeur MK-St_Venant",
+    "regime_permanent": "résultats Régime Permanent V01",
+    "watergems": "résultats WaterGems",
+    "watergems_geometry": "géométrie WaterGems seule",
+    "geometry_only": "géométrie seule",
+}
+
+
+def _geometry_error() -> ValueError:
+    return ValueError(
+        "Ce classeur contient uniquement la géométrie (conduites et points) "
+        "sans débit ni cote hydraulique. Importez le classeur de résultats "
+        "WaterGems avec les colonnes « Flow (L/s) » / « Hydraulic Grade (m) » "
+        "ou le classeur de résultats Régime Permanent V01 produit par "
+        "HydraRegime."
+    )
+
+
+def require_xlsx_kind(filepath: str, expected: str) -> str:
+    """Vérifie qu'un classeur correspond au bouton d'import utilisé.
+
+    Les exports de géométrie seule sont refusés explicitement : les importer
+    avec un débit par défaut produirait des résultats hydrauliques faux.
+    """
+    kind = detect_xlsx_kind(filepath)
+    if kind == expected:
+        return kind
+    if kind in ("watergems_geometry", "geometry_only"):
+        raise _geometry_error()
+    detected = KIND_LABELS.get(kind, kind)
+    expected_label = KIND_LABELS.get(expected, expected)
+    raise ValueError(
+        f"Ce classeur est détecté comme « {detected} ». "
+        f"Ce bouton attend un « {expected_label} ». "
+        "Utilisez le bouton correspondant ou l'import générique."
+    )
+
+
 def detect_xlsx_kind(filepath: str) -> str:
-    """Retourne ``mkst``, ``regime_permanent``, ``watergems`` ou ``watergems_geometry``."""
+    """Retourne ``mkst``, ``regime_permanent``, ``watergems``, ``watergems_geometry`` ou ``geometry_only``."""
     workbook = openpyxl.load_workbook(filepath, data_only=True, read_only=True)
     try:
         sheet_names = [_normalize(name) for name in workbook.sheetnames]
@@ -121,13 +160,7 @@ def import_xlsx_auto(filepath: str) -> List[HydraulicProject]:
         return import_watergems_xlsx(filepath)
 
     if kind in ("watergems_geometry", "geometry_only"):
-        raise ValueError(
-            "Ce classeur contient uniquement la géométrie (conduites et points) "
-            "sans débit ni cote hydraulique. Importez le classeur de résultats "
-            "WaterGems avec les colonnes « Flow (L/s) » / « Hydraulic Grade (m) » "
-            "ou le classeur de résultats Régime Permanent V01 produit par "
-            "HydraRegime."
-        )
+        raise _geometry_error()
 
     from core.excel_manager import import_project_from_xlsx
     return [import_project_from_xlsx(filepath)]

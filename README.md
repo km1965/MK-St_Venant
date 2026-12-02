@@ -1,6 +1,6 @@
 # MK-St_Venant — Automatisation & Vérifications Hydrauliques des Ventouses et Vidanges
 
-> **Version courante : 1.2.2** — voir [CHANGELOG.md](CHANGELOG.md).
+> **Version courante : 1.2.3** — voir [CHANGELOG.md](CHANGELOG.md).
 
 Application Python 3.10 – 3.14 avec interface graphique moderne **CustomTkinter** dédiée au dimensionnement, à la vérification et à l'audit hydraulique des organes de sécurité (points hauts et points bas) pour les adductions d'eau (BR3_LOT 8 et tout projet d'adduction sous pression).
 
@@ -60,6 +60,7 @@ Points importants :
 - Le débit du classeur est repris tel quel. Pour un réseau en parallèle, importer chaque branche avec son propre débit (ex. branche projetée PVC à 41,33 l/s et branche existante AC à 68,67 l/s), puis utiliser le sélecteur « Branche active ». Ne pas remplacer ces débits par le débit total (110 l/s) sur une seule branche.
 - La rugosité WaterGems `Darcy-Weisbach e (mm)` est traduite en Ks de Manning‑Strickler : conduite neuve/lisse 90–115, conduite en service avec dépôts 75–85. Le Ks peut être ajusté manuellement dans le tableau de bord si nécessaire.
 - Les exports de **géométrie seule** (`export WG.xlsx`, `Tabulation.xlsx` : abscisses, Z Tn/Z Projet, conduites et DN, mais aucun débit) ne peuvent pas être calculés directement : l'application affiche un message explicite. Ils doivent d'abord servir dans HydraRegime / WaterGems pour produire un classeur de résultats avec débit et cotes hydrauliques.
+- Chaque bouton dédié vérifie le format avant d'importer : le bouton **Régime Permanent V01** refuse un classeur WaterGems ou de géométrie, et le bouton **WaterGems** refuse un classeur Régime Permanent ou de géométrie. Cela évite les calculs avec un débit par défaut.
 - **Export DOCX** : Rapport officiel d'ingénierie et d'expertise complet (identité du projet, préambule, introduction, justifications théoriques, tableaux recalculés, figures graphiques insérées en haute résolution).
 - **Export Graphiques HD** : Pack d'images PNG 300 DPI ou PDF prêt pour impression.
 - **Gabarit Vierge** : Génération en un clic d'un template Excel type `Template_Import_Hydraulique.xlsx`.
@@ -146,7 +147,7 @@ Un exécutable autonome (mode *one-folder*) est fourni via PyInstaller, avec l'i
 python -m PyInstaller --noconfirm --clean Mk_Stvenant_Allievi_Strickler-Bernoulli.spec
 ```
 - **Résultat** : dossier `dist\Mk_Stvenant_Allievi_Strickler-Bernoulli\` contenant l'exécutable et ses dépendances.
-- **Version v1.2.2** : l'archive distribuée est `Mk_Stvenant_Allievi_Strickler-Bernoulli_v1.2.2-win64.zip` et le numéro de version est visible dans l'onglet « À propos & Aide ».
+- **Version v1.2.3** : l'archive distribuée est `Mk_Stvenant_Allievi_Strickler-Bernoulli_v1.2.3-win64.zip` et le numéro de version est visible dans l'onglet « À propos & Aide ».
 
 > Les dossiers `build/` et `dist/` sont exclus par `.gitignore`. Pour partager l'application sur GitHub, publiez le code source et, si besoin, joignez l'archive ZIP ci-dessus dans une Release GitHub.
 
