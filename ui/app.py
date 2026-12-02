@@ -39,7 +39,7 @@ PROJECT_ATTRIBUTES = (
     "name", "description", "identity", "dn_main_conduite_m", "pipe_material",
     "pipe_thickness_m", "ks_strickler", "v_filling_ms", "delta_p_admiss_mce",
     "q_nominal_water_m3s", "target_drain_time_hours", "drain_discharge_k",
-    "air_catalog_config", "air_valves", "drains",
+    "air_catalog_config", "air_valves", "drains", "profile_points",
 )
 
 
@@ -344,7 +344,7 @@ class MainApplication(ctk.CTk):
         """Copie les données d'un projet dans une autre instance, puis recalcule."""
         for attribute in PROJECT_ATTRIBUTES:
             value = getattr(source, attribute, None)
-            if attribute in ("identity", "air_valves", "drains"):
+            if attribute in ("identity", "air_valves", "drains", "profile_points"):
                 value = copy.deepcopy(value)
             setattr(target, attribute, value)
         target.calculate_all()

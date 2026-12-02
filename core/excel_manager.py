@@ -317,6 +317,83 @@ def export_project_to_xlsx(project: HydraulicProject, filepath: str):
                     cell.fill = FILL_ALERT
                     cell.font = FONT_ALERT
 
+    # 3bis. FEUILLE PROFIL EN LONG & PRESSIONS
+    ws_profile = wb.create_sheet(title="Profil & Pressions")
+    ws_profile.views.sheetView[0].showGridLines = True
+    ws_profile["A1"] = (
+        "PROFIL EN LONG, LIGNE PIÉZOMÉTRIQUE ET PRESSIONS AVANT / APRÈS "
+        "IMPLANTATION DES VENTOUSES ET VIDANGES"
+    )
+    ws_profile["A1"].font = FONT_TITLE
+
+    from core.profile_analysis import key_profile_points
+
+    profile_points = key_profile_points(project, max_points=60)
+    profile_headers = [
+        "PM (m)", "Cote TN (m)", "Cote fil d'eau (m)", "Cote piézo (m)",
+        "DN (mm)", "Matériau",
+        "P min avant (mCE)", "P max avant (mCE)",
+        "P min après (mCE)", "P max après (mCE)", "Organe",
+    ]
+    for c_idx, header in enumerate(profile_headers, 1):
+        cell = ws_profile.cell(row=3, column=c_idx, value=header)
+        cell.font = FONT_HEADER
+        cell.fill = FILL_HEADER_BLUE
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        cell.border = BORDER_THIN
+    ws_profile.row_dimensions[3].height = 35
+
+    def _profile_equipment(point) -> str:
+        for valve in project.air_valves:
+            if abs(valve.pm - point.pm) <= 1.0:
+                return f"Ventouse PM {valve.pm:.0f}"
+        for drain in project.drains:
+            if abs(drain.pm - point.pm) <= 1.0:
+                return f"Vidange DN {drain.dn_retained_mm} mm"
+        return "—"
+
+    admissible = abs(float(project.delta_p_admiss_mce or 3.0))
+    for r_idx, point in enumerate(profile_points, 4):
+        values = [
+            point.pm,
+            point.z_terrain,
+            point.z_pipe,
+            point.piezo_m,
+            (point.dn_m * 1000.0) if point.dn_m else None,
+            point.material,
+            point.pressure_min_before_mce,
+            point.pressure_max_before_mce,
+            point.pressure_min_after_mce,
+            point.pressure_max_after_mce,
+            _profile_equipment(point),
+        ]
+        for c_idx, value in enumerate(values, 1):
+            cell = ws_profile.cell(row=r_idx, column=c_idx, value=value)
+            cell.font = FONT_DATA
+            cell.border = BORDER_THIN
+            if r_idx % 2 == 0:
+                cell.fill = FILL_ZEBRA
+            if c_idx in (1, 2, 3, 4, 5, 7, 8, 9, 10):
+                cell.alignment = Alignment(horizontal="right")
+            if c_idx in (7, 8):
+                z_pipe = point.z_pipe if point.z_pipe is not None else point.z_terrain
+                p_steady = (
+                    float(point.piezo_m) - float(z_pipe)
+                    if point.piezo_m is not None and z_pipe is not None
+                    else None
+                )
+                if p_steady is not None and (
+                    (c_idx == 7 and point.pressure_min_before_mce is not None
+                     and point.pressure_min_before_mce < p_steady - admissible - 0.05)
+                    or (c_idx == 8 and point.pressure_max_before_mce is not None
+                        and point.pressure_max_before_mce > p_steady + admissible + 0.05)
+                ):
+                    cell.fill = FILL_ALERT
+                    cell.font = FONT_ALERT
+            if c_idx in (9, 10):
+                cell.fill = FILL_SUCCESS
+                cell.font = FONT_SUCCESS
+
     # 4. FEUILLE CATALOGUE DE MATÉRIEL
     ws_cat = wb.create_sheet(title="Catalogue Équipements")
     ws_cat.views.sheetView[0].showGridLines = True
@@ -367,7 +444,7 @@ def export_project_to_xlsx(project: HydraulicProject, filepath: str):
         ])
 
     # Ajustement largeur automatique des colonnes pour toutes les feuilles
-    for ws in [ws_summary, ws_identity, ws_valves, ws_drains, ws_cat]:
+    for ws in [ws_summary, ws_identity, ws_valves, ws_drains, ws_profile, ws_cat]:
         for col in ws.columns:
             max_len = 0
             col_letter = get_column_letter(col[0].column)
@@ -678,6 +755,43 @@ def import_project_from_xlsx(filepath: str) -> HydraulicProject:
             )
             project.drains.append(drain)
             id_counter += 1
+
+    # 3. Recherche feuille profil & pressions (round-trip des exports MK-St_Venant)
+    sheet_profile = None
+    for name in wb.sheetnames:
+        lower = name.lower()
+        if "profil" in lower and "pression" in lower:
+            sheet_profile = wb[name]
+            break
+    if sheet_profile is not None:
+        from core.project_data import ProfilePoint
+
+        header_row = 3
+        profile_points = []
+        for r in range(header_row + 1, sheet_profile.max_row + 1):
+            def cell(col: int):
+                return sheet_profile.cell(r, col).value
+
+            pm_val = parse_float_safe(cell(1))
+            if pm_val is None:
+                continue
+            dn_val = parse_float_safe(cell(5))
+            profile_points.append(
+                ProfilePoint(
+                    pm=pm_val,
+                    z_terrain=parse_float_safe(cell(2)) or 0.0,
+                    z_pipe=parse_float_safe(cell(3)),
+                    piezo_m=parse_float_safe(cell(4)),
+                    dn_m=(dn_val / 1000.0) if dn_val else None,
+                    material=str(cell(6) or ""),
+                    pressure_min_before_mce=parse_float_safe(cell(7)),
+                    pressure_max_before_mce=parse_float_safe(cell(8)),
+                    pressure_min_after_mce=parse_float_safe(cell(9)),
+                    pressure_max_after_mce=parse_float_safe(cell(10)),
+                    source="mkst_export",
+                )
+            )
+        project.profile_points = profile_points
 
     # Déduction et réconciliation automatique des vidanges
     if len(project.drains) == 0 and len(project.air_valves) > 0:

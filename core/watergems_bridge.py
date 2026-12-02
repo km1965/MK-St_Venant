@@ -39,8 +39,10 @@ from core.project_data import (
     AirValvePoint,
     DrainPoint,
     HydraulicProject,
+    ProfilePoint,
     ProjectIdentity,
 )
+from core.profile_analysis import ensure_pressure_envelopes
 from core.regime_permanent_bridge import (
     _PointGeometry,
     _link_neighbours,
@@ -484,6 +486,7 @@ def _make_project(
     highs: List[_PointGeometry],
     lows: List[_PointGeometry],
     source_name: str,
+    nodes: Optional[Dict[str, NodeInfo]] = None,
 ) -> HydraulicProject:
     material_key, ks = _material_info(branch.material)
     ratio = float(PIPE_MATERIALS[material_key]["default_thickness_ratio"])
@@ -511,6 +514,24 @@ def _make_project(
         target_drain_time_hours=2.0,
         drain_discharge_k=0.70,
     )
+    nodes = nodes or {}
+    profile_points: List[ProfilePoint] = []
+    for label, pm, elevation, edge in chain:
+        info = nodes.get(label)
+        piezo = info.hg if info and info.hg is not None else edge.hg_start
+        profile_points.append(
+            ProfilePoint(
+                pm=pm,
+                z_terrain=elevation,
+                z_pipe=elevation,
+                dn_m=(edge.dn_mm or branch.dn_mm) / 1000.0,
+                material=edge.material,
+                piezo_m=piezo,
+                source="watergems",
+            )
+        )
+    project.profile_points = profile_points
+
     project.air_valves = [
         AirValvePoint(
             id=idx,
@@ -541,6 +562,7 @@ def _make_project(
         for idx, point in enumerate(lows, 1)
     ]
     project.calculate_all()
+    ensure_pressure_envelopes(project)
     return project
 
 
@@ -574,7 +596,9 @@ def import_watergems_xlsx(
             chain = _node_chain(branch, nodes, edges)
             highs, lows = _extrema(chain, min_prominence_m, min_spacing_m)
             projects.append(
-                _make_project(branch, chain, highs, lows, os_basename(filepath))
+                _make_project(
+                    branch, chain, highs, lows, os_basename(filepath), nodes
+                )
             )
         return projects
     finally:

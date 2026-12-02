@@ -234,6 +234,28 @@ class DrainPoint:
 
 
 @dataclass
+class ProfilePoint:
+    """Point du profil en long importé (HydraRegime ou WaterGems).
+
+    ``piezo_m`` est la cote piézométrique du régime permanent. Les pressions
+    sont exprimées en mCE (mètres de colonne d'eau) et seront complétées par
+    :mod:`core.profile_analysis` pour les enveloppes avant/après implantation.
+    """
+
+    pm: float
+    z_terrain: float
+    z_pipe: Optional[float] = None
+    dn_m: Optional[float] = None
+    material: str = ""
+    piezo_m: Optional[float] = None
+    pressure_min_before_mce: Optional[float] = None
+    pressure_max_before_mce: Optional[float] = None
+    pressure_min_after_mce: Optional[float] = None
+    pressure_max_after_mce: Optional[float] = None
+    source: str = ""
+
+
+@dataclass
 class HydraulicProject:
     """Structure générale d'un projet d'adduction."""
     name: str = "Nouveau projet hydraulique"
@@ -252,6 +274,7 @@ class HydraulicProject:
 
     air_valves: List[AirValvePoint] = field(default_factory=list)
     drains: List[DrainPoint] = field(default_factory=list)
+    profile_points: List[ProfilePoint] = field(default_factory=list)
 
     def calculate_all(self):
         """Recalcule tous les points hauts et tous les points bas."""
@@ -269,6 +292,12 @@ class HydraulicProject:
                 target_time_hours=self.target_drain_time_hours,
                 discharge_coeff_k=self.drain_discharge_k
             )
+
+        if self.profile_points:
+            # Import différé pour éviter le cycle project_data <-> profile_analysis.
+            from core.profile_analysis import ensure_pressure_envelopes
+
+            ensure_pressure_envelopes(self)
 
     def get_summary_stats(self) -> Dict[str, Any]:
         """Retourne des indicateurs synthétiques clés."""
@@ -412,7 +441,12 @@ class HydraulicProject:
         """Reconstruit un projet à partir d'un dictionnaire et recalcule les résultats."""
         data = data or {}
         proj_fields = {f.name for f in fields(cls)}
-        base = {k: v for k, v in data.items() if k in proj_fields and k not in ("air_valves", "drains", "identity")}
+        base = {
+            k: v
+            for k, v in data.items()
+            if k in proj_fields
+            and k not in ("air_valves", "drains", "profile_points", "identity")
+        }
         project = cls(**cls._filter_fields(cls, base))
 
         # Identité du projet (compatibilité avec les anciens fichiers où les
@@ -448,6 +482,15 @@ class HydraulicProject:
             except Exception:
                 continue
         project.drains = drains
+
+        raw_profile = data.get("profile_points") or []
+        profile_points: List[ProfilePoint] = []
+        for item in raw_profile:
+            try:
+                profile_points.append(ProfilePoint(**cls._filter_fields(ProfilePoint, item)))
+            except Exception:
+                continue
+        project.profile_points = profile_points
 
         project.calculate_all()
         return project

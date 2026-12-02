@@ -18,6 +18,7 @@ from core.watergems_bridge import import_watergems_xlsx, watergems_summary
 from core.word_report_generator import generate_word_report
 from core.chart_generator import (
     plot_longitudinal_profile,
+    plot_pressure_profiles,
     plot_air_valves_comparison,
     plot_drain_times_comparison,
     plot_saint_venant_law
@@ -280,7 +281,7 @@ class ReportView(ctk.CTkFrame):
             "name", "description", "identity", "dn_main_conduite_m", "pipe_material",
             "pipe_thickness_m", "ks_strickler", "v_filling_ms", "delta_p_admiss_mce",
             "q_nominal_water_m3s", "target_drain_time_hours", "drain_discharge_k",
-            "air_catalog_config", "air_valves", "drains",
+            "air_catalog_config", "air_valves", "drains", "profile_points",
         ):
             setattr(self.project, attribute, getattr(new_proj, attribute))
         self.project.calculate_all()
@@ -420,15 +421,17 @@ class ReportView(ctk.CTkFrame):
             f2 = os.path.join(folder, "02_Debits_air_casse_franche.png")
             f3 = os.path.join(folder, "03_Temps_reels_vidange.png")
             f4 = os.path.join(folder, "04_Loi_Saint_Venant_air.png")
+            f5 = os.path.join(folder, "05_Profil_pressions_avant_apres.png")
 
             plot_longitudinal_profile(self.project, f1)
             plot_air_valves_comparison(self.project, f2)
             plot_drain_times_comparison(self.project, f3)
             plot_saint_venant_law(f4)
+            plot_pressure_profiles(self.project, f5)
 
             messagebox.showinfo(
                 "Pack Graphique Exporté",
-                f"Les 4 graphiques ont été générés en haute définition (300 DPI) dans :\n{folder}"
+                f"Les 5 graphiques ont été générés en haute définition (300 DPI) dans :\n{folder}"
             )
             if self.cb_open_after.get():
                 subprocess.Popen(f'explorer "{os.path.realpath(folder)}"')

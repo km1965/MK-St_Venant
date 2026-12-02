@@ -14,6 +14,7 @@ import matplotlib.pyplot as plt
 from core.project_data import HydraulicProject
 from core.chart_generator import (
     plot_longitudinal_profile,
+    plot_pressure_profiles,
     plot_air_valves_comparison,
     plot_drain_times_comparison,
     plot_saint_venant_law
@@ -58,23 +59,34 @@ class ProfileView(ctk.CTkFrame):
         )
         btn_save.pack(side="right")
 
-        # Sélecteur d'onglets de graphique
+        # Sélecteur d'onglets de graphique (2 lignes pour rester lisible)
         selector_frame = ctk.CTkFrame(header, fg_color="transparent")
         selector_frame.pack(fill="x", padx=15, pady=(0, 10))
+        for column in range(3):
+            selector_frame.grid_columnconfigure(column, weight=0)
 
         self.chart_type_var = ctk.StringVar(value="profil")
 
         btn_p1 = ctk.CTkRadioButton(selector_frame, text="Profil en long de l'adduction", variable=self.chart_type_var, value="profil", command=self.refresh)
-        btn_p1.pack(side="left", padx=(0, 15))
+        btn_p1.grid(row=0, column=0, sticky="w", padx=(0, 15), pady=2)
+
+        btn_p_press = ctk.CTkRadioButton(
+            selector_frame,
+            text="Profil + pressions avant/après",
+            variable=self.chart_type_var,
+            value="pressions",
+            command=self.refresh,
+        )
+        btn_p_press.grid(row=0, column=1, sticky="w", padx=(0, 15), pady=2)
 
         btn_p2 = ctk.CTkRadioButton(selector_frame, text="Débits d'air (Requis vs Équipé)", variable=self.chart_type_var, value="air", command=self.refresh)
-        btn_p2.pack(side="left", padx=(0, 15))
+        btn_p2.grid(row=0, column=2, sticky="w", padx=(0, 15), pady=2)
 
         btn_p3 = ctk.CTkRadioButton(selector_frame, text="Temps réels de vidange", variable=self.chart_type_var, value="drain", command=self.refresh)
-        btn_p3.pack(side="left", padx=(0, 15))
+        btn_p3.grid(row=1, column=0, sticky="w", padx=(0, 15), pady=2)
 
         btn_p4 = ctk.CTkRadioButton(selector_frame, text="Loi d'échappement Saint-Venant", variable=self.chart_type_var, value="sv", command=self.refresh)
-        btn_p4.pack(side="left")
+        btn_p4.grid(row=1, column=1, sticky="w", padx=(0, 15), pady=2)
 
         # Conteneur Canvas Matplotlib
         self.canvas_container = ctk.CTkFrame(self, fg_color=("white", "#1E272E"), corner_radius=10)
@@ -99,6 +111,8 @@ class ProfileView(ctk.CTkFrame):
 
         if chart_type == "profil":
             self.current_fig = plot_longitudinal_profile(self.project)
+        elif chart_type == "pressions":
+            self.current_fig = plot_pressure_profiles(self.project)
         elif chart_type == "air":
             self.current_fig = plot_air_valves_comparison(self.project)
         elif chart_type == "drain":

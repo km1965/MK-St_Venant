@@ -1,6 +1,6 @@
 # MK-St_Venant — Automatisation & Vérifications Hydrauliques des Ventouses et Vidanges
 
-> **Version courante : 1.2.3** — voir [CHANGELOG.md](CHANGELOG.md).
+> **Version courante : 1.2.4** — voir [CHANGELOG.md](CHANGELOG.md).
 
 Application Python 3.10 – 3.14 avec interface graphique moderne **CustomTkinter** dédiée au dimensionnement, à la vérification et à l'audit hydraulique des organes de sécurité (points hauts et points bas) pour les adductions d'eau (BR3_LOT 8 et tout projet d'adduction sous pression).
 
@@ -34,6 +34,7 @@ L'application intègre les **formules physiques exactes corrigées**, rectifiant
 
 ### 4. 📈 Visualisations Graphiques Intégrées
 - **Profil en long hydraulique interactif** : tracé altimétrique complet de l'adduction, positionnement des ventouses et vidanges géoréférencées avec codes couleur de conformité (vert / rouge).
+- **Profil + pressions avant / après implantation** : nouveau graphique à deux panneaux qui superpose terrain, fil d'eau et ligne piézométrique importée (HydraRegime ou WaterGems), puis les enveloppes de pression min/max avant et après implantation des ventouses et vidanges, avec la bande admissible `±ΔP` et les repères des organes. L'enveloppe avant implantation utilise l'onde d'Allievi `ΔH = a·V/g` ; l'enveloppe après est bornée à `P_permanente ± ΔP_admissible`. Il s'agit d'une estimation d'avant-projet, explicitée comme telle dans le rapport.
 - **Diagramme comparatif des débits d'air** : Débit requis vs Débit admis équipé.
 - **Diagramme des temps réels de vidange** : Comparaison directe au temps cible contractuel saisi.
 - **Courbe d'écoulement de Saint-Venant**.
@@ -43,7 +44,7 @@ L'application intègre les **formules physiques exactes corrigées**, rectifiant
 - **Boutons dédiés sur la fenêtre principale** : dans la barre latérale, « 🔗 Régime Permanent V01 » et « 🌐 WaterGems (branches) » lancent directement les imports spécialisés, sans ouvrir l'onglet Imports / Exports. Les mêmes commandes existent dans le menu Fichier et dans l'onglet Imports / Exports.
 - **Import Régime Permanent (HydraRegime)** : Lit directement un `Note_Calcul_Hydraulique.xlsx` généré par `MK-REGIME_PERMANENT_V1` (formats 18 et 16 colonnes). Les points `VENTOUSE`/`VIDANGE` sont convertis en géométrie, puis les débits d'air et les débits moyens de vidange équivalents sont recalculés par le moteur MK‑St_Venant.
 - **Import WaterGems (branches multiples)** : Lit un classeur de résultats WaterGems (`Canalisations`/`Points` ou `Feuil1`). Le graphe est reconstruit, la bifurcation est détectée (hors têtes de pompage), puis chaque branche devient un projet calculable. Le sélecteur « Branche active » de la barre latérale permet d'analyser et d'exporter chaque branche séparément. Les Ks suivent l'état de la conduite : 90–115 pour le neuf/lisse, 75–85 pour l'existant avec dépôts.
-- **Export XLSX** : Classeur Excel de calculs complet à 5 feuilles stylisées (Synthèse, Données Projet, Ventouses, Vidanges, Catalogue MCP inclus).
+- **Export XLSX** : Classeur Excel de calculs complet à 6 feuilles stylisées (Synthèse, Données Projet, Profil & Pressions, Ventouses, Vidanges, Catalogue MCP inclus).
 
 #### Prérequis pour produire les classeurs à importer
 
@@ -147,7 +148,7 @@ Un exécutable autonome (mode *one-folder*) est fourni via PyInstaller, avec l'i
 python -m PyInstaller --noconfirm --clean Mk_Stvenant_Allievi_Strickler-Bernoulli.spec
 ```
 - **Résultat** : dossier `dist\Mk_Stvenant_Allievi_Strickler-Bernoulli\` contenant l'exécutable et ses dépendances.
-- **Version v1.2.3** : l'archive distribuée est `Mk_Stvenant_Allievi_Strickler-Bernoulli_v1.2.3-win64.zip` et le numéro de version est visible dans l'onglet « À propos & Aide ».
+- **Version v1.2.4** : l'archive distribuée est `Mk_Stvenant_Allievi_Strickler-Bernoulli_v1.2.4-win64.zip` et le numéro de version est visible dans l'onglet « À propos & Aide ».
 
 > Les dossiers `build/` et `dist/` sont exclus par `.gitignore`. Pour partager l'application sur GitHub, publiez le code source et, si besoin, joignez l'archive ZIP ci-dessus dans une Release GitHub.
 

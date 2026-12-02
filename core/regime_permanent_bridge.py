@@ -36,8 +36,10 @@ from core.project_data import (
     AirValvePoint,
     DrainPoint,
     HydraulicProject,
+    ProfilePoint,
     ProjectIdentity,
 )
+from core.profile_analysis import ensure_pressure_envelopes
 
 
 TITRE_PREFIX = "NOTE DE CALCUL HYDRAULIQUE EN RÉGIME PERMANENT - "
@@ -557,6 +559,19 @@ def import_regime_permanent_xlsx(
             drain_discharge_k=0.70,
         )
 
+        project.profile_points = [
+            ProfilePoint(
+                pm=row.pm,
+                z_terrain=row.cote_tn if row.cote_tn is not None else row.cote_gii,
+                z_pipe=row.cote_gii,
+                dn_m=(row.dn_mm or dn_dominant_mm) / 1000.0,
+                material=row.nature,
+                piezo_m=row.c_piezo,
+                source="regime_permanent",
+            )
+            for row in rows
+        ]
+
         project.air_valves = [
             AirValvePoint(
                 id=idx,
@@ -589,6 +604,7 @@ def import_regime_permanent_xlsx(
         ]
 
         project.calculate_all()
+        ensure_pressure_envelopes(project)
         return project
     finally:
         workbook.close()

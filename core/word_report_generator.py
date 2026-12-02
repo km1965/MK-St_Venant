@@ -117,6 +117,119 @@ def _default_introduction(project) -> str:
     )
 
 
+def _add_pressure_table(doc, project) -> None:
+    """Tableau de synthèse des pressions aux points clés du profil."""
+    from core.profile_analysis import key_profile_points
+
+    points = key_profile_points(project, max_points=28)
+    if not points:
+        return
+
+    def equipment_at(point) -> str:
+        for valve in project.air_valves:
+            if abs(valve.pm - point.pm) <= 1.0:
+                return f"Ventouse PM {valve.pm:.0f}"
+        for drain in project.drains:
+            if abs(drain.pm - point.pm) <= 1.0:
+                return f"Vidange DN {drain.dn_retained_mm} mm"
+        return "—"
+
+    headers = [
+        "PM (m)", "Cote fil d'eau (m)", "Cote piézo (m)",
+        "P min avant (mCE)", "P max avant (mCE)",
+        "P min après (mCE)", "P max après (mCE)", "Organe",
+    ]
+    table = doc.add_table(rows=len(points) + 1, cols=len(headers))
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table.autofit = False
+
+    for c_idx, title in enumerate(headers):
+        cell = table.rows[0].cells[c_idx]
+        cell.text = title
+        set_cell_background(cell, "1F497D")
+        set_cell_margins(cell, 60, 60, 60, 60)
+        run = cell.paragraphs[0].runs[0]
+        run.font.name = "Segoe UI"
+        run.font.bold = True
+        run.font.size = Pt(7.5)
+        run.font.color.rgb = RGBColor(255, 255, 255)
+
+    def fmt(value) -> str:
+        return f"{float(value):.1f}" if value is not None else "—"
+
+    admissible = abs(float(project.delta_p_admiss_mce or 3.0))
+
+    for r_idx, point in enumerate(points, 1):
+        row = table.rows[r_idx]
+        values = [
+            f"{point.pm:.0f}",
+            fmt(point.z_pipe if point.z_pipe is not None else point.z_terrain),
+            fmt(point.piezo_m),
+            fmt(point.pressure_min_before_mce),
+            fmt(point.pressure_max_before_mce),
+            fmt(point.pressure_min_after_mce),
+            fmt(point.pressure_max_after_mce),
+            equipment_at(point),
+        ]
+        for c_idx, value in enumerate(values):
+            cell = row.cells[c_idx]
+            cell.text = str(value)
+            set_cell_margins(cell, 40, 40, 50, 50)
+            set_cell_background(cell, "F2F5F8" if r_idx % 2 == 1 else "FFFFFF")
+            paragraph = cell.paragraphs[0]
+            run = paragraph.runs[0]
+            run.font.name = "Segoe UI"
+            run.font.size = Pt(7.5)
+            if c_idx < 7:
+                paragraph.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+            z_pipe = point.z_pipe if point.z_pipe is not None else point.z_terrain
+            p_steady = (
+                float(point.piezo_m) - float(z_pipe)
+                if point.piezo_m is not None and z_pipe is not None
+                else None
+            )
+            if p_steady is not None:
+                if (
+                    c_idx == 3
+                    and point.pressure_min_before_mce is not None
+                    and point.pressure_min_before_mce < p_steady - admissible - 0.05
+                ):
+                    run.font.color.rgb = COLOR_RED
+                    run.font.bold = True
+                if (
+                    c_idx == 4
+                    and point.pressure_max_before_mce is not None
+                    and point.pressure_max_before_mce > p_steady + admissible + 0.05
+                ):
+                    run.font.color.rgb = COLOR_RED
+                    run.font.bold = True
+            if c_idx in (5, 6):
+                run.font.color.rgb = COLOR_GREEN
+
+    doc.add_paragraph().paragraph_format.space_after = Pt(8)
+
+    alerts = []
+    for point in points:
+        z_pipe = point.z_pipe if point.z_pipe is not None else point.z_terrain
+        if point.piezo_m is not None and z_pipe is not None:
+            p_steady = float(point.piezo_m) - float(z_pipe)
+            if p_steady < -admissible:
+                alerts.append((point.pm, p_steady))
+    if alerts:
+        worst_pm, worst_pressure = min(alerts, key=lambda item: item[1])
+        p_alert = doc.add_paragraph(
+            f"⚠ Alerte : la ligne piézométrique importée passe sous le fil d'eau en "
+            f"{len(alerts)} point(s), avec un minimum de {worst_pressure:.1f} mCE au PM "
+            f"{worst_pm:.0f}. Les ventouses ne peuvent pas corriger une dépression "
+            "permanente : il faut vérifier la charge amont, le tracé ou les pertes de "
+            "charge du modèle HydraRegime/WaterGems."
+        )
+        p_alert.style.font.name = "Segoe UI"
+        p_alert.style.font.size = Pt(9)
+        p_alert.runs[0].font.color.rgb = COLOR_RED
+        p_alert.runs[0].font.bold = True
+
+
 def generate_word_report(
     project: HydraulicProject,
     output_docx_path: str,
@@ -158,7 +271,7 @@ def generate_word_report(
 
     p_meta = doc.add_paragraph()
     p_meta.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    run_meta = p_meta.add_run(f"Document conforme aux lois d'écoulement compressible (Saint-Venant), d'Allievi et de Strickler-Bernoulli\nApplication MK-St_Venant v1.2.3")
+    run_meta = p_meta.add_run(f"Document conforme aux lois d'écoulement compressible (Saint-Venant), d'Allievi et de Strickler-Bernoulli\nApplication MK-St_Venant v1.2.4")
     run_meta.font.name = "Segoe UI"
     run_meta.font.size = Pt(9.5)
     run_meta.font.italic = True
@@ -443,11 +556,76 @@ def generate_word_report(
         import tempfile
         from core.chart_generator import (
             plot_longitudinal_profile,
+            plot_pressure_profiles,
             plot_air_valves_comparison,
-            plot_drain_times_comparison
+            plot_drain_times_comparison,
         )
+        from core.profile_analysis import pressure_summary
 
         target_dir = chart_dir if chart_dir and os.path.exists(chart_dir) else tempfile.gettempdir()
+
+        # 6.1 Profil en long, ligne piézométrique et pressions avant/après
+        h61 = doc.add_heading(
+            "6.1 Profil en long, ligne piézométrique et pressions avant/après implantation",
+            level=2,
+        )
+        h61.style.font.color.rgb = COLOR_TEAL
+        p61 = doc.add_paragraph(
+            "Le profil ci-dessous superpose le terrain naturel, le fil d'eau de la conduite et la ligne "
+            "piézométrique issue du calcul en régime permanent. Le panneau inférieur compare les "
+            "enveloppes de pression minimale et maximale avant et après implantation des ventouses et "
+            "vidanges. L'enveloppe avant implantation est estimée par la formule d'Allievi "
+            "ΔH = a·V/g à partir de la célérité calculée et de la vitesse de remplissage retenue. "
+            "Après implantation, la dépression est bornée par la dépression admissible des ventouses "
+            f"(ΔP = {project.delta_p_admiss_mce:g} mCE) ; à défaut de simulation transitoire complète, "
+            "la surpression résiduelle est plafonnée par hypothèse au même seuil autour de la pression "
+            "permanente. L'enveloppe « après » traduit donc l'effet attendu des organes de protection, "
+            "et non un résultat de calcul transitoire. Les deux enveloppes constituent une estimation "
+            "d'avant-projet."
+        )
+        p61.style.font.name = "Segoe UI"
+        p61.style.font.size = Pt(10)
+        p61.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+
+        if project.profile_points:
+            p_prof_press = os.path.join(target_dir, "profil_pressions_avant_apres.png")
+            try:
+                plot_pressure_profiles(project, p_prof_press)
+                doc.add_paragraph(
+                    "Figure 1 : Profil en long, ligne piézométrique et enveloppes de pression "
+                    "avant / après implantation"
+                ).style.font.name = "Segoe UI"
+                doc.add_picture(p_prof_press, width=Inches(6.8))
+                _add_pressure_table(doc, project)
+                summary = pressure_summary(project)
+                if summary:
+                    alert_txt = ""
+                    if summary.get("points_below_admissible"):
+                        alert_txt = (
+                            f" {summary['points_below_admissible']} point(s) présentent une "
+                            f"pression permanente inférieure à −{summary['admissible_mce']:.1f} mCE : "
+                            "les organes ne peuvent pas compenser cette dépression structurelle."
+                        )
+                    p_synth = doc.add_paragraph(
+                        f"Synthèse des pressions (mCE) : pression permanente de "
+                        f"{summary['steady_min_mce']:.1f} à {summary['steady_max_mce']:.1f} mCE ; "
+                        f"avant implantation, de {summary['min_before_mce']:.1f} à "
+                        f"{summary['max_before_mce']:.1f} mCE ; après implantation, de "
+                        f"{summary['min_after_mce']:.1f} à {summary['max_after_mce']:.1f} mCE. "
+                        f"Onde d'Allievi estimée : ΔH ≈ {summary['surge_mce']:.1f} mCE "
+                        f"(a = {summary['wave_speed_ms']:.1f} m/s, "
+                        f"V = {project.v_filling_ms:g} m/s).{alert_txt}"
+                    )
+                    p_synth.style.font.name = "Segoe UI"
+                    p_synth.style.font.size = Pt(9.5)
+                    p_synth.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+            except Exception as e:
+                doc.add_paragraph(f"[Profil de pressions non inséré : {e}]")
+        else:
+            doc.add_paragraph(
+                "Aucun profil piézométrique n'est disponible pour ce projet. Importez un classeur "
+                "HydraRegime ou WaterGems contenant les cotes piézométriques pour activer cette figure."
+            ).style.font.name = "Segoe UI"
 
         p_prof = os.path.join(target_dir, "profil_long.png")
         p_valves = os.path.join(target_dir, "debits_air.png")
@@ -455,21 +633,21 @@ def generate_word_report(
 
         try:
             plot_longitudinal_profile(project, p_prof)
-            doc.add_paragraph("Figure 1 : Profil en long hydraulique et localisation des organes").style.font.name = "Segoe UI"
+            doc.add_paragraph("Figure 2 : Profil en long hydraulique et localisation des organes").style.font.name = "Segoe UI"
             doc.add_picture(p_prof, width=Inches(6.8))
         except Exception as e:
             doc.add_paragraph(f"[Graphique profil non inséré : {e}]")
 
         try:
             plot_air_valves_comparison(project, p_valves)
-            doc.add_paragraph("Figure 2 : Comparaison Débits d'air requis vs Débits équipés admis").style.font.name = "Segoe UI"
+            doc.add_paragraph("Figure 3 : Comparaison Débits d'air requis vs Débits équipés admis").style.font.name = "Segoe UI"
             doc.add_picture(p_valves, width=Inches(6.5))
         except Exception as e:
             doc.add_paragraph(f"[Graphique ventouses non inséré : {e}]")
 
         try:
             plot_drain_times_comparison(project, p_drains)
-            doc.add_paragraph("Figure 3 : Temps réels de vidange des points bas vs objectif 2 heures").style.font.name = "Segoe UI"
+            doc.add_paragraph("Figure 4 : Temps réels de vidange des points bas vs objectif").style.font.name = "Segoe UI"
             doc.add_picture(p_drains, width=Inches(6.5))
         except Exception as e:
             doc.add_paragraph(f"[Graphique vidanges non inséré : {e}]")

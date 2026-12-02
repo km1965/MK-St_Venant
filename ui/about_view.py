@@ -9,7 +9,7 @@ from core.project_data import HydraulicProject
 from core.catalogues_ceai_snh import CATALOG_CONFIG_LABELS, DEFAULT_AIR_CATALOG_CONFIG
 
 
-APP_VERSION = "1.2.3"
+APP_VERSION = "1.2.4"
 APP_NAME = "MK-St_Venant"
 
 

@@ -2,6 +2,21 @@
 
 Toutes les versions notables de l'application sont documentées ici.
 
+## v1.2.4 — 2026-12-02
+
+### Profils de pression avant / après implantation
+- Le modèle `HydraulicProject` conserve désormais le profil importé (`ProfilePoint` : PM, cote terrain, cote fil d'eau, DN, matériau, cote piézométrique) au lieu de le jeter à l'import.
+- Les ponts HydraRegime et WaterGems remplissent ce profil depuis respectivement la colonne `c_piezo` et les hauteurs piézométriques `hg` des nœuds ; le profil est sérialisé dans le JSON projet et copié lors d'un changement de branche.
+- Nouveau module `core/profile_analysis.py` : pression permanente déduite de `HGL − fil d'eau`, enveloppe avant implantation par l'onde d'Allievi `ΔH = a·V/g`, enveloppe après implantation bornée à `P_permanente ± ΔP_admissible`.
+- Nouveau graphique `plot_pressure_profiles()` : terrain, fil d'eau et ligne piézométrique en haut ; pressions min/max avant/après, bande admissible et repères ventouses/vidanges en bas.
+- Rapport Word, section 6.1 : figure dédiée + tableau de synthèse des pressions aux points clés + alerte explicite lorsque la ligne piézométrique importée passe sous le fil d'eau (dépression permanente que les ventouses ne peuvent pas corriger).
+- Vue Profil : nouvelle option « Profil + pressions avant/après ». Pack graphique : 5e export `05_Profil_pressions_avant_apres.png`.
+- Export XLSX : nouvelle feuille « Profil & Pressions » avec mise en évidence des points hors bande admissible.
+- Le rapport précise que l'enveloppe après implantation est une estimation d'avant-projet fondée sur Allievi et le seuil d'admission des ventouses, et non une simulation transitoire complète.
+
+### Livrable
+- Exécutable Windows PyInstaller régénéré en v1.2.4 (`Mk_Stvenant_Allievi_Strickler-Bernoulli.exe`, archive `Mk_Stvenant_Allievi_Strickler-Bernoulli_v1.2.4-win64.zip`).
+
 ## v1.2.3 — 2026-12-02
 
 ### Sécurisation des boutons d'import dédiés

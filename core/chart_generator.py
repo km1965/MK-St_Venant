@@ -74,15 +74,169 @@ def plot_longitudinal_profile(project: HydraulicProject, filepath: Optional[str]
                 bbox=dict(boxstyle="round,pad=0.25", fc="#F1F2F6", ec="#CED6E0", alpha=0.9)
             )
 
+        ax.legend(loc='upper right', frameon=True, facecolor='#FFFFFF', edgecolor='#CED6E0', fontsize=9)
+
     ax.set_title(f"PROFIL EN LONG HYDRAULIQUE — {project.name.upper()}", fontsize=13, fontweight='bold', color='#1E272E', pad=15)
     ax.set_xlabel("Point Métrique - PM (m)", fontsize=10, fontweight='bold', color='#2F3542')
     ax.set_ylabel("Cote Altimétrique Projet (m)", fontsize=10, fontweight='bold', color='#2F3542')
     ax.grid(True, linestyle='--', alpha=0.5, color='#CED6E0')
-    ax.legend(loc='upper right', frameon=True, facecolor='#FFFFFF', edgecolor='#CED6E0', fontsize=9)
 
     plt.tight_layout()
     if filepath:
         fig.savefig(filepath, dpi=300, bbox_inches='tight')
+    return fig
+
+
+def plot_pressure_profiles(project: HydraulicProject, filepath: Optional[str] = None) -> plt.Figure:
+    """Profil en long avec ligne piézométrique et enveloppes de pression.
+
+    La figure comporte deux panneaux partageant le même axe PM :
+
+    * en haut, le terrain, le fil d'eau de la conduite et la ligne
+      piézométrique issue de l'import (HydraRegime ou WaterGems) ;
+    * en bas, les pressions min/max avant et après implantation des ventouses
+      et vidanges, en mCE.
+
+    Si le projet ne contient pas de profil importé, on retombe sur le profil
+    en long classique.
+    """
+    from core.profile_analysis import ensure_pressure_envelopes, steady_pressure_mce
+
+    ensure_pressure_envelopes(project)
+    points = sorted(project.profile_points, key=lambda p: p.pm)
+    if not points:
+        return plot_longitudinal_profile(project, filepath)
+
+    def values(attr):
+        return np.array(
+            [
+                getattr(point, attr) if getattr(point, attr) is not None else np.nan
+                for point in points
+            ],
+            dtype=float,
+        )
+
+    pms = values("pm")
+    z_terrain = values("z_terrain")
+    z_pipe = values("z_pipe")
+    piezo = values("piezo_m")
+    pmin_before = values("pressure_min_before_mce")
+    pmax_before = values("pressure_max_before_mce")
+    pmin_after = values("pressure_min_after_mce")
+    pmax_after = values("pressure_max_after_mce")
+    p_steady = np.array(
+        [
+            steady_pressure_mce(point) if steady_pressure_mce(point) is not None else np.nan
+            for point in points
+        ],
+        dtype=float,
+    )
+    admissible = abs(float(project.delta_p_admiss_mce or 3.0))
+
+    fig, (ax_prof, ax_press) = plt.subplots(
+        2,
+        1,
+        figsize=(13, 9),
+        dpi=150,
+        sharex=True,
+        gridspec_kw={"height_ratios": [1.15, 1.0]},
+    )
+    fig.patch.set_facecolor("#FFFFFF")
+    for axis in (ax_prof, ax_press):
+        axis.set_facecolor("#FAFAFB")
+        axis.grid(True, linestyle="--", alpha=0.5, color="#CED6E0")
+
+    # --- Panneau supérieur : profil et ligne piézométrique ---
+    ax_prof.plot(
+        pms, z_terrain, color="#8B6F47", linewidth=1.6,
+        label="Terrain naturel", zorder=2,
+    )
+    ax_prof.plot(
+        pms, z_pipe, color="#2F3542", linewidth=2.2,
+        label="Fil d'eau / conduite", zorder=3,
+    )
+    if np.any(~np.isnan(piezo)):
+        ax_prof.plot(
+            pms, piezo, color="#0984E3", linewidth=2.0, linestyle="--",
+            label="Ligne piézométrique (régime permanent)", zorder=4,
+        )
+
+    if project.air_valves:
+        ax_prof.scatter(
+            [v.pm for v in project.air_valves],
+            [v.z_terrain for v in project.air_valves],
+            marker="^", s=85, color="#2ED573", edgecolor="#1E272E",
+            linewidth=1.0, label="Points hauts (ventouses)", zorder=5,
+        )
+    if project.drains:
+        ax_prof.scatter(
+            [d.pm for d in project.drains],
+            [d.z_terrain for d in project.drains],
+            marker="v", s=85, color="#1E90FF", edgecolor="#1E272E",
+            linewidth=1.0, label="Points bas (vidanges)", zorder=5,
+        )
+
+    ax_prof.set_ylabel("Cote altimétrique (m)", fontsize=10, fontweight="bold")
+    ax_prof.set_title(
+        f"PROFIL EN LONG, LIGNE PIÉZOMÉTRIQUE ET PRESSIONS AVANT / APRÈS "
+        f"— {project.name.upper()}",
+        fontsize=12, fontweight="bold", color="#1E272E", pad=12,
+    )
+    ax_prof.legend(loc="upper right", frameon=True, facecolor="#FFFFFF",
+                   edgecolor="#CED6E0", fontsize=8)
+
+    # --- Panneau inférieur : enveloppes de pression ---
+    ax_press.fill_between(
+        pms, p_steady - admissible, p_steady + admissible,
+        color="#00B894", alpha=0.07,
+        label=f"±{admissible:.1f} mCE autour de la ligne piézo",
+    )
+    ax_press.plot(
+        pms, p_steady, color="#0984E3", linewidth=1.4, linestyle="-.",
+        label="Pression permanente (HGL − fil d'eau)",
+    )
+    ax_press.fill_between(
+        pms, pmin_before, pmax_before, color="#FF7675", alpha=0.18,
+        label="Enveloppe avant implantation",
+    )
+    ax_press.fill_between(
+        pms, pmin_after, pmax_after, color="#55EFC4", alpha=0.38,
+        label="Enveloppe après implantation",
+    )
+    ax_press.plot(
+        pms, pmin_before, color="#D63031", linewidth=1.2, linestyle="--",
+        label="P min avant",
+    )
+    ax_press.plot(
+        pms, pmax_before, color="#D63031", linewidth=1.2, linestyle=":",
+        label="P max avant",
+    )
+    ax_press.plot(
+        pms, pmin_after, color="#00B894", linewidth=1.8,
+        label="P min après",
+    )
+    ax_press.plot(
+        pms, pmax_after, color="#00B894", linewidth=1.8, linestyle="--",
+        label="P max après",
+    )
+
+    ax_press.axhline(0.0, color="#2F3542", linewidth=1.0)
+
+    for v in project.air_valves:
+        ax_press.axvline(v.pm, color="#2ED573", linewidth=0.7, alpha=0.45)
+    for d in project.drains:
+        ax_press.axvline(d.pm, color="#1E90FF", linewidth=0.7, alpha=0.45)
+
+    ax_press.set_xlabel("Point métrique — PM (m)", fontsize=10, fontweight="bold")
+    ax_press.set_ylabel("Pression (mCE)", fontsize=10, fontweight="bold")
+    ax_press.legend(
+        loc="lower right", frameon=True, facecolor="#FFFFFF",
+        edgecolor="#CED6E0", fontsize=7.5, ncol=2,
+    )
+
+    plt.tight_layout()
+    if filepath:
+        fig.savefig(filepath, dpi=300, bbox_inches="tight")
     return fig
 
 
