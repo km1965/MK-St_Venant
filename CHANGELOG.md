@@ -2,6 +2,21 @@
 
 Toutes les versions notables de l'application sont documentées ici.
 
+## v1.2.2 — 2026-12-01
+
+### Correction des imports
+- Le bouton générique « Sélectionner et Importer un Fichier XLSX » (onglet Imports / Exports et menu Fichier) reconnaît désormais automatiquement le producteur du classeur au lieu d'appliquer systématiquement le gabarit MK‑St_Venant. Un export HydraRegime ou WaterGems importé par ce bouton charge donc bien ses points hauts/bas et déclenche le recalcul.
+- Nouveau module `core/import_router.py` : détection des formats `mkst`, `regime_permanent`, `watergems` et des exports de géométrie seule. Ces derniers affichent un message explicite au lieu de charger un projet vide.
+- La détection couvre aussi les en-têtes français (`DEPART`, `ARRIVEE`, `LONGUEUR`, `DN`) et les variantes WaterGems sans feuille « Canalisations ».
+
+### Interface
+- Ajout de deux boutons directement visibles dans la barre latérale de la fenêtre principale : « 🔗 Régime Permanent V01 » et « 🌐 WaterGems (branches) », en plus du bouton d'import générique déjà présent.
+- Les trois accès (barre latérale, menu Fichier et onglet Imports / Exports) utilisent les mêmes importateurs spécialisés.
+
+### Livrable
+- Exécutable Windows PyInstaller régénéré en v1.2.2 (`Mk_Stvenant_Allievi_Strickler-Bernoulli.exe`, archive `Mk_Stvenant_Allievi_Strickler-Bernoulli_v1.2.2-win64.zip`).
+- Alignement de la version affichée dans l'À propos et dans le rapport Word sur `1.2.2`.
+
 ## v1.2.1 — 2026-12-01
 
 ### Pont Régime Permanent → MK-St_Venant

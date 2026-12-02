@@ -11,7 +11,8 @@ from tkinter import filedialog, messagebox
 from typing import Callable
 
 from core.project_data import HydraulicProject
-from core.excel_manager import export_project_to_xlsx, import_project_from_xlsx, create_blank_import_template
+from core.excel_manager import export_project_to_xlsx, create_blank_import_template
+from core.import_router import detect_xlsx_kind, import_xlsx_auto
 from core.regime_permanent_bridge import import_regime_permanent_xlsx, import_summary
 from core.watergems_bridge import import_watergems_xlsx, watergems_summary
 from core.word_report_generator import generate_word_report
@@ -230,25 +231,45 @@ class ReportView(ctk.CTkFrame):
         self.lbl_loaded_info.configure(text=info_text)
 
     def _import_excel(self):
+        """Import générique : détecte automatiquement le producteur du classeur."""
         app = self.winfo_toplevel()
         if hasattr(app, "_confirm_discard_or_save") and not app._confirm_discard_or_save():
             return
 
         fpath = filedialog.askopenfilename(
-            title="Sélectionner un fichier Excel",
+            title="Sélectionner un fichier Excel (MK-St_Venant / HydraRegime / WaterGems)",
             filetypes=[("Fichiers Excel", "*.xlsx;*.xlsm"), ("Tous les fichiers", "*.*")]
         )
         if not fpath:
             return
         try:
-            new_proj = import_project_from_xlsx(fpath)
-            self._apply_imported_project(new_proj)
+            kind = detect_xlsx_kind(fpath)
+            projects = import_xlsx_auto(fpath)
+            if len(projects) > 1 and hasattr(app, "_load_branch_projects"):
+                app._load_branch_projects(projects)
+                app._select_view("reports")
+                app._on_project_updated(is_dirty=True)
+            else:
+                self._apply_imported_project(projects[0])
+
+            labels = {
+                "mkst": "classeur MK-St_Venant",
+                "regime_permanent": "HydraRegime / Régime Permanent V01",
+                "watergems": "WaterGems",
+            }
+            details = "\n".join(
+                f"• {project.name} : {len(project.air_valves)} points hauts, "
+                f"{len(project.drains)} points bas"
+                for project in projects
+            )
+            hint = (
+                "Utilisez le sélecteur « Branche active » pour analyser chaque branche."
+                if len(projects) > 1
+                else "Pensez à enregistrer le projet (Fichier > Enregistrer) pour conserver ces données."
+            )
             messagebox.showinfo(
                 "Import Réussi",
-                f"Le fichier a été importé avec succès !\n"
-                f"• {len(self.project.air_valves)} points hauts (ventouses)\n"
-                f"• {len(self.project.drains)} points bas (vidanges)\n\n"
-                "Pensez à enregistrer le projet (Fichier > Enregistrer) pour conserver ces données et calculs."
+                f"Format détecté : {labels.get(kind, kind)}\n{details}\n\n{hint}"
             )
         except Exception as e:
             messagebox.showerror("Erreur d'importation", f"Impossible d'importer le fichier Excel :\n{e}")

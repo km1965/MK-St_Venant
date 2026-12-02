@@ -158,7 +158,7 @@ def generate_word_report(
 
     p_meta = doc.add_paragraph()
     p_meta.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    run_meta = p_meta.add_run(f"Document conforme aux lois d'écoulement compressible (Saint-Venant), d'Allievi et de Strickler-Bernoulli\nApplication MK-St_Venant v1.2.1")
+    run_meta = p_meta.add_run(f"Document conforme aux lois d'écoulement compressible (Saint-Venant), d'Allievi et de Strickler-Bernoulli\nApplication MK-St_Venant v1.2.2")
     run_meta.font.name = "Segoe UI"
     run_meta.font.size = Pt(9.5)
     run_meta.font.italic = True

@@ -13,7 +13,7 @@ import customtkinter as ctk
 
 from core.project_data import HydraulicProject
 from core.sample_data import load_br3_lot8_project
-from core.excel_manager import import_project_from_xlsx
+from core.import_router import detect_xlsx_kind, import_xlsx_auto
 from core.regime_permanent_bridge import import_regime_permanent_xlsx, import_summary
 from core.watergems_bridge import import_watergems_xlsx, watergems_summary
 
@@ -143,7 +143,7 @@ class MainApplication(ctk.CTk):
     def _build_sidebar(self):
         self.sidebar_frame = ctk.CTkFrame(self, width=240, corner_radius=0)
         self.sidebar_frame.grid(row=0, column=0, sticky="nsew")
-        self.sidebar_frame.grid_rowconfigure(12, weight=1)
+        self.sidebar_frame.grid_rowconfigure(13, weight=1)
 
         # Logo / Titre
         app_title = ctk.CTkLabel(
@@ -181,19 +181,54 @@ class MainApplication(ctk.CTk):
         self.branch_combo.set("Projet courant")
         self.branch_combo.pack(fill="x", padx=8, pady=(2, 8))
 
+        # Accès directs aux deux imports spécialisés, visibles sur la fenêtre
+        # principale sans passer par l'onglet Imports / Exports.
+        import_box = ctk.CTkFrame(
+            self.sidebar_frame, fg_color=("gray90", "#24313F"), corner_radius=8
+        )
+        import_box.grid(row=3, column=0, padx=12, pady=(0, 8), sticky="ew")
+        ctk.CTkLabel(
+            import_box,
+            text="Imports dédiés :",
+            font=ctk.CTkFont(size=10),
+            text_color=("gray40", "gray70"),
+        ).pack(anchor="w", padx=10, pady=(6, 0))
+
+        btn_rp = ctk.CTkButton(
+            import_box,
+            text="🔗 Régime Permanent V01",
+            height=28,
+            fg_color="#00A884",
+            hover_color="#008D70",
+            font=ctk.CTkFont(size=11, weight="bold"),
+            command=self._import_regime_permanent_from_menu,
+        )
+        btn_rp.pack(fill="x", padx=8, pady=(3, 3))
+
+        btn_wg = ctk.CTkButton(
+            import_box,
+            text="🌐 WaterGems (branches)",
+            height=28,
+            fg_color="#6C5CE7",
+            hover_color="#5946C4",
+            font=ctk.CTkFont(size=11, weight="bold"),
+            command=self._import_watergems_from_menu,
+        )
+        btn_wg.pack(fill="x", padx=8, pady=(0, 8))
+
         # Boutons de navigation
         self.nav_buttons = {}
 
         nav_items = [
-            ("dashboard", "📊 Tableau de Bord", 3),
-            ("air_valves", "🌬️ Points Hauts (Ventouses)", 4),
-            ("drains", "💧 Points Bas (Vidanges)", 5),
-            ("simulator", "⚡ Simulateur Unitaire", 6),
-            ("profile", "📈 Profil & Graphiques", 7),
-            ("project_info", "📋 Données du Projet", 8),
-            ("catalog", "📚 Catalogue Équipements", 9),
-            ("reports", "📥 Imports / 📤 Exports", 10),
-            ("about", "ℹ️ À propos & Aide", 11),
+            ("dashboard", "📊 Tableau de Bord", 4),
+            ("air_valves", "🌬️ Points Hauts (Ventouses)", 5),
+            ("drains", "💧 Points Bas (Vidanges)", 6),
+            ("simulator", "⚡ Simulateur Unitaire", 7),
+            ("profile", "📈 Profil & Graphiques", 8),
+            ("project_info", "📋 Données du Projet", 9),
+            ("catalog", "📚 Catalogue Équipements", 10),
+            ("reports", "📥 Imports / 📤 Exports", 11),
+            ("about", "ℹ️ À propos & Aide", 12),
         ]
 
         for key, text, r in nav_items:
@@ -214,7 +249,7 @@ class MainApplication(ctk.CTk):
 
         # Bas de sidebar
         bottom_frame = ctk.CTkFrame(self.sidebar_frame, fg_color="transparent")
-        bottom_frame.grid(row=12, column=0, padx=15, pady=(10, 20), sticky="ew")
+        bottom_frame.grid(row=13, column=0, padx=15, pady=(10, 20), sticky="ew")
 
         btn_save = ctk.CTkButton(
             bottom_frame,
@@ -466,27 +501,45 @@ class MainApplication(ctk.CTk):
             return False
 
     def _import_excel_from_menu(self):
+        """Import générique : détecte automatiquement le producteur du classeur."""
         if not self._confirm_discard_or_save():
             return
         fpath = filedialog.askopenfilename(
-            title="Importer un fichier Excel",
+            title="Importer un fichier Excel (MK-St_Venant / HydraRegime / WaterGems)",
             filetypes=[("Fichiers Excel", "*.xlsx;*.xlsm"), ("Tous les fichiers", "*.*")],
         )
         if not fpath:
             return
         try:
-            new_proj = import_project_from_xlsx(fpath)
-            self._replace_project(new_proj)
-            self._reset_single_branch(new_proj)
+            kind = detect_xlsx_kind(fpath)
+            projects = import_xlsx_auto(fpath)
+            if len(projects) == 1:
+                self._replace_project(projects[0])
+                self._reset_single_branch(projects[0])
+            else:
+                self._load_branch_projects(projects)
             self.current_project_path = None
             self._select_view("reports")
             self._on_project_updated(is_dirty=True)
+
+            labels = {
+                "mkst": "classeur MK-St_Venant",
+                "regime_permanent": "HydraRegime / Régime Permanent V01",
+                "watergems": "WaterGems",
+            }
+            details = "\n".join(
+                f"• {project.name} : {len(project.air_valves)} points hauts, "
+                f"{len(project.drains)} points bas"
+                for project in projects
+            )
+            hint = (
+                "Utilisez le sélecteur « Branche active » pour analyser chaque branche."
+                if len(projects) > 1
+                else "Pensez à enregistrer le projet (Fichier > Enregistrer)."
+            )
             messagebox.showinfo(
                 "Import réussi",
-                f"Le fichier a été importé avec succès !\n"
-                f"• {len(self.project.air_valves)} points hauts (ventouses)\n"
-                f"• {len(self.project.drains)} points bas (vidanges)\n\n"
-                "Pensez à enregistrer le projet (Fichier > Enregistrer) pour conserver ces données et calculs.",
+                f"Format détecté : {labels.get(kind, kind)}\n{details}\n\n{hint}",
             )
         except Exception as e:
             messagebox.showerror("Erreur d'importation", f"Impossible d'importer le fichier Excel :\n{e}")
